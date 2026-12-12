@@ -3,6 +3,7 @@ import healthRoutes from './health.routes.js';
 import authRoutes from './auth.routes.js';
 import stationRoutes from './stations.routes.js';
 import userRoutes from './users.routes.js';
+import catalogRoutes from './catalog.routes.js';
 import weatherRoutes from './weather.routes.js';
 import temperatureRoutes from './temperature.routes.js';
 import { requireAuth } from '../middleware/auth.js';
@@ -17,6 +18,7 @@ router.use('/auth', authRoutes);
 router.use(requireAuth);
 router.use('/stations', stationRoutes);
 router.use('/users', userRoutes);
+router.use('/', catalogRoutes);
 router.use('/weather', weatherRoutes);
 router.use('/temperature', temperatureRoutes);
 

@@ -31,7 +31,7 @@ Git: agents commit and push only to their own track branch, after the human appr
 | 3 | BE6 | Users API | Done | CRUD for users with Admin-only access, station validation, self/history deletion safeguards, and password hashing. |
 | 4 | BE7 | Foundation tests | Done | test/helpers.js, test/auth.test.js, test/stations.test.js, test/users.test.js created. 139/139 tests pass repeatedly. |
 | - | CHECKPOINT | Foundation, login and stations done. Human: run npm test, merge into master (Team Guide, section 6), tell Track 2 that /auth and /stations are live. | Waiting | |
-| 5 | BE8 | Storage types and medicines | Not started | |
+| 5 | BE8 | Storage types and medicines | Done | GET /storage-types, GET/POST/PATCH /medicines implemented and verified. |
 | 6 | BE9 | Stock rule helpers and batches | Not started | |
 | 7 | BE10 | Inventory read endpoint | Not started | |
 | 8 | BE11 | Inventory write operations and ledger | Not started | |
