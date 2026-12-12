@@ -37,7 +37,7 @@ Git: agents commit and push only to their own track branch, after the human appr
 | 8 | BE11 | Inventory write operations and ledger | Done | ledger.js and POST /inventory/receive, /adjust, /condition implemented with transactions and row locking. |
 | 9 | BE12 | Minimum stock settings and transaction history | Done | GET/PUT /inventory/settings and GET /inventory/transactions implemented and verified. |
 | - | CHECKPOINT | Catalogue and inventory done (feature F3). Human: do the F3 checks in Doc 13 (Q3), merge. | Waiting | |
-| 10 | BE13 | Alerts service, evaluator and endpoints | Not started | |
+| 10 | BE13 | Alerts service, evaluator and endpoints | Done | alertService, alertEvaluator, scheduler, GET/POST /alerts endpoints, and alerts.test.js verified (161/161 pass). SESSION END |
 | 11 | BE14 | Dashboard summary | Not started | |
 | - | CHECKPOINT | Alerts and dashboard summary done (feature F4). Human: check dashboard numbers against Doc 05 BE14, merge. | Waiting | |
 | 12 | BE15 | Transfer read model (list, detail, search) | Not started | |

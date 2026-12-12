@@ -4,6 +4,7 @@ import { assertStationAccess, resolveStationScope } from '../middleware/roles.js
 import { badRequest, conflict, notFound } from '../utils/errors.js';
 import { batchFlags, usableAvailable, stockStatus } from '../utils/stock.js';
 import { writeLedger } from './ledger.js';
+import { triggerEvaluation } from './alertEvaluator.js';
 
 function formatDateOnly(val) {
   if (val instanceof Date) {
@@ -118,8 +119,8 @@ async function ensureStationActiveAndBatchExists(conn, stationId, batchId) {
   };
 }
 
-function afterInventoryWrite() {
-  // TODO (BE13): call triggerEvaluation() from alertEvaluator.js once BE13 is implemented
+async function afterInventoryWrite() {
+  await triggerEvaluation();
 }
 
 export async function listInventory(user, { stationId, medicineId, status, q } = {}) {
@@ -210,7 +211,7 @@ export async function receiveStock(user, { stationId, batchId, quantity, notes =
     return fetchInventoryRowById(conn, inventoryId);
   });
 
-  afterInventoryWrite();
+  await afterInventoryWrite();
   return row;
 }
 
@@ -265,7 +266,7 @@ export async function adjustStock(user, { stationId, batchId, conditionStatus, d
     return fetchInventoryRowById(conn, inventoryId);
   });
 
-  afterInventoryWrite();
+  await afterInventoryWrite();
   return row;
 }
 
@@ -352,7 +353,7 @@ export async function changeCondition(user, { stationId, batchId, from, to, quan
     };
   });
 
-  afterInventoryWrite();
+  await afterInventoryWrite();
   return result;
 }
 
@@ -412,7 +413,7 @@ export async function upsertSetting(user, { stationId, medicineId, minimumStock 
     [stationId, medicineId, minimumStock]
   );
 
-  afterInventoryWrite();
+  await afterInventoryWrite();
 
   return {
     stationId: Number(stationId),
