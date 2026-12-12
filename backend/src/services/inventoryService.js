@@ -1,7 +1,9 @@
-import { query } from '../db/pool.js';
+import { query, withTransaction } from '../db/pool.js';
 import env from '../config/env.js';
-import { resolveStationScope } from '../middleware/roles.js';
+import { assertStationAccess, resolveStationScope } from '../middleware/roles.js';
+import { badRequest, conflict, notFound } from '../utils/errors.js';
 import { batchFlags, usableAvailable, stockStatus } from '../utils/stock.js';
+import { writeLedger } from './ledger.js';
 
 function formatDateOnly(val) {
   if (val instanceof Date) {
@@ -54,6 +56,72 @@ export function mapInventoryRow(row) {
   };
 }
 
+const INVENTORY_SELECT = `
+  SELECT i.inventory_id, i.station_id, s.station_name,
+         i.batch_id, b.batch_number, b.expiry_date,
+         m.medicine_id, m.medicine_name, m.category,
+         st.type_name AS storage_type_name,
+         i.condition_status, i.quantity, i.reserved_quantity,
+         sms.minimum_stock,
+         COALESCE(ut.usable_total, 0) AS usable_total
+  FROM inventory i
+  JOIN stations s ON s.station_id = i.station_id
+  JOIN medicine_batches b ON b.batch_id = i.batch_id
+  JOIN medicines m ON m.medicine_id = b.medicine_id
+  JOIN storage_types st ON st.storage_type_id = m.storage_type_id
+  LEFT JOIN station_medicine_settings sms
+    ON sms.station_id = i.station_id AND sms.medicine_id = m.medicine_id
+  LEFT JOIN (
+    SELECT i2.station_id, b2.medicine_id,
+           SUM(i2.quantity - i2.reserved_quantity) AS usable_total
+    FROM inventory i2
+    JOIN medicine_batches b2 ON b2.batch_id = i2.batch_id
+    WHERE i2.condition_status = 'Usable' AND b2.expiry_date >= CURDATE()
+    GROUP BY i2.station_id, b2.medicine_id
+  ) ut ON ut.station_id = i.station_id AND ut.medicine_id = m.medicine_id
+`;
+
+async function fetchInventoryRowById(conn, inventoryId) {
+  const [rows] = await conn.query(
+    `${INVENTORY_SELECT} WHERE i.inventory_id = ?`,
+    [inventoryId]
+  );
+  if (!rows || rows.length === 0) {
+    return null;
+  }
+  return mapInventoryRow(rows[0]);
+}
+
+async function ensureStationActiveAndBatchExists(conn, stationId, batchId) {
+  const [stationRows] = await conn.query(
+    'SELECT station_id, status FROM stations WHERE station_id = ? FOR UPDATE',
+    [stationId]
+  );
+  if (!stationRows || stationRows.length === 0) {
+    throw notFound('Station not found');
+  }
+  if (stationRows[0].status !== 'Active') {
+    throw conflict('STATION_INACTIVE', 'Station is inactive');
+  }
+
+  const [batchRows] = await conn.query(
+    'SELECT batch_id, expiry_date FROM medicine_batches WHERE batch_id = ?',
+    [batchId]
+  );
+  if (!batchRows || batchRows.length === 0) {
+    throw notFound('Batch not found');
+  }
+
+  return {
+    station: stationRows[0],
+    batch: batchRows[0]
+  };
+}
+
+function afterInventoryWrite() {
+  // TODO (BE13): call triggerEvaluation() from alertEvaluator.js once BE13 is implemented
+}
+
 export async function listInventory(user, { stationId, medicineId, status, q } = {}) {
   const scopedStationId = resolveStationScope(user, stationId);
 
@@ -79,28 +147,7 @@ export async function listInventory(user, { stationId, medicineId, status, q } =
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
   const rows = await query(
-    `SELECT i.inventory_id, i.station_id, s.station_name,
-            i.batch_id, b.batch_number, b.expiry_date,
-            m.medicine_id, m.medicine_name, m.category,
-            st.type_name AS storage_type_name,
-            i.condition_status, i.quantity, i.reserved_quantity,
-            sms.minimum_stock,
-            COALESCE(ut.usable_total, 0) AS usable_total
-     FROM inventory i
-     JOIN stations s ON s.station_id = i.station_id
-     JOIN medicine_batches b ON b.batch_id = i.batch_id
-     JOIN medicines m ON m.medicine_id = b.medicine_id
-     JOIN storage_types st ON st.storage_type_id = m.storage_type_id
-     LEFT JOIN station_medicine_settings sms
-       ON sms.station_id = i.station_id AND sms.medicine_id = m.medicine_id
-     LEFT JOIN (
-       SELECT i2.station_id, b2.medicine_id,
-              SUM(i2.quantity - i2.reserved_quantity) AS usable_total
-       FROM inventory i2
-       JOIN medicine_batches b2 ON b2.batch_id = i2.batch_id
-       WHERE i2.condition_status = 'Usable' AND b2.expiry_date >= CURDATE()
-       GROUP BY i2.station_id, b2.medicine_id
-     ) ut ON ut.station_id = i.station_id AND ut.medicine_id = m.medicine_id
+    `${INVENTORY_SELECT}
      ${whereClause}
      ORDER BY i.station_id ASC, m.medicine_name ASC, b.expiry_date ASC`,
     params
@@ -115,7 +162,204 @@ export async function listInventory(user, { stationId, medicineId, status, q } =
   return mapped;
 }
 
+export async function receiveStock(user, { stationId, batchId, quantity, notes = null }) {
+  assertStationAccess(user, stationId);
+
+  const row = await withTransaction(async (conn) => {
+    const { batch } = await ensureStationActiveAndBatchExists(conn, stationId, batchId);
+
+    const expiryDate = formatDateOnly(batch.expiry_date);
+    if (batchFlags(expiryDate, env.NEAR_EXPIRY_DAYS).isExpired) {
+      throw badRequest('Cannot receive an expired batch');
+    }
+
+    const [existingRows] = await conn.query(
+      `SELECT inventory_id, quantity, reserved_quantity
+       FROM inventory
+       WHERE station_id = ? AND batch_id = ? AND condition_status = 'Usable'
+       FOR UPDATE`,
+      [stationId, batchId]
+    );
+
+    let inventoryId;
+    if (existingRows.length > 0) {
+      inventoryId = existingRows[0].inventory_id;
+      await conn.query(
+        'UPDATE inventory SET quantity = quantity + ? WHERE inventory_id = ?',
+        [quantity, inventoryId]
+      );
+    } else {
+      const [insertRes] = await conn.query(
+        `INSERT INTO inventory (station_id, batch_id, condition_status, quantity, reserved_quantity)
+         VALUES (?, ?, 'Usable', ?, 0)`,
+        [stationId, batchId, quantity]
+      );
+      inventoryId = insertRes.insertId;
+    }
+
+    await writeLedger(conn, {
+      stationId,
+      batchId,
+      conditionStatus: 'Usable',
+      transactionType: 'Receive',
+      quantityChange: quantity,
+      performedBy: user.userId,
+      notes
+    });
+
+    return fetchInventoryRowById(conn, inventoryId);
+  });
+
+  afterInventoryWrite();
+  return row;
+}
+
+export async function adjustStock(user, { stationId, batchId, conditionStatus, delta, notes }) {
+  assertStationAccess(user, stationId);
+
+  const row = await withTransaction(async (conn) => {
+    await ensureStationActiveAndBatchExists(conn, stationId, batchId);
+
+    const [existingRows] = await conn.query(
+      `SELECT inventory_id, quantity, reserved_quantity
+       FROM inventory
+       WHERE station_id = ? AND batch_id = ? AND condition_status = ?
+       FOR UPDATE`,
+      [stationId, batchId, conditionStatus]
+    );
+
+    const currentQty = existingRows.length > 0 ? Number(existingRows[0].quantity) : 0;
+    const reservedQty = existingRows.length > 0 ? Number(existingRows[0].reserved_quantity) : 0;
+    const newQty = currentQty + delta;
+
+    if (newQty < 0 || (conditionStatus === 'Usable' && newQty < reservedQty)) {
+      throw conflict('INSUFFICIENT_STOCK', 'Insufficient stock for adjustment');
+    }
+
+    let inventoryId;
+    if (existingRows.length > 0) {
+      inventoryId = existingRows[0].inventory_id;
+      await conn.query(
+        'UPDATE inventory SET quantity = ? WHERE inventory_id = ?',
+        [newQty, inventoryId]
+      );
+    } else {
+      const [insertRes] = await conn.query(
+        `INSERT INTO inventory (station_id, batch_id, condition_status, quantity, reserved_quantity)
+         VALUES (?, ?, ?, ?, 0)`,
+        [stationId, batchId, conditionStatus, newQty]
+      );
+      inventoryId = insertRes.insertId;
+    }
+
+    await writeLedger(conn, {
+      stationId,
+      batchId,
+      conditionStatus,
+      transactionType: 'Adjust',
+      quantityChange: delta,
+      performedBy: user.userId,
+      notes
+    });
+
+    return fetchInventoryRowById(conn, inventoryId);
+  });
+
+  afterInventoryWrite();
+  return row;
+}
+
+export async function changeCondition(user, { stationId, batchId, from, to, quantity, notes = null }) {
+  assertStationAccess(user, stationId);
+
+  if (from === to) {
+    throw badRequest('Source and target condition statuses must differ');
+  }
+
+  const result = await withTransaction(async (conn) => {
+    await ensureStationActiveAndBatchExists(conn, stationId, batchId);
+
+    const [lockedRows] = await conn.query(
+      `SELECT inventory_id, condition_status, quantity, reserved_quantity
+       FROM inventory
+       WHERE station_id = ? AND batch_id = ? AND condition_status IN (?, ?)
+       ORDER BY inventory_id ASC
+       FOR UPDATE`,
+      [stationId, batchId, from, to]
+    );
+
+    const fromExisting = lockedRows.find((r) => r.condition_status === from);
+    const toExisting = lockedRows.find((r) => r.condition_status === to);
+
+    const availableInFrom = fromExisting
+      ? from === 'Usable'
+        ? Number(fromExisting.quantity) - Number(fromExisting.reserved_quantity)
+        : Number(fromExisting.quantity)
+      : 0;
+
+    if (quantity > availableInFrom) {
+      throw conflict('INSUFFICIENT_STOCK', `Insufficient ${from} stock to move`);
+    }
+
+    const fromId = fromExisting.inventory_id;
+    await conn.query(
+      'UPDATE inventory SET quantity = quantity - ? WHERE inventory_id = ?',
+      [quantity, fromId]
+    );
+
+    let toId;
+    if (toExisting) {
+      toId = toExisting.inventory_id;
+      await conn.query(
+        'UPDATE inventory SET quantity = quantity + ? WHERE inventory_id = ?',
+        [quantity, toId]
+      );
+    } else {
+      const [insertRes] = await conn.query(
+        `INSERT INTO inventory (station_id, batch_id, condition_status, quantity, reserved_quantity)
+         VALUES (?, ?, ?, ?, 0)`,
+        [stationId, batchId, to, quantity]
+      );
+      toId = insertRes.insertId;
+    }
+
+    await writeLedger(conn, {
+      stationId,
+      batchId,
+      conditionStatus: from,
+      transactionType: 'Condition_Change',
+      quantityChange: -quantity,
+      performedBy: user.userId,
+      notes
+    });
+
+    await writeLedger(conn, {
+      stationId,
+      batchId,
+      conditionStatus: to,
+      transactionType: 'Condition_Change',
+      quantityChange: quantity,
+      performedBy: user.userId,
+      notes
+    });
+
+    const fromRow = await fetchInventoryRowById(conn, fromId);
+    const toRow = await fetchInventoryRowById(conn, toId);
+
+    return {
+      from: fromRow,
+      to: toRow
+    };
+  });
+
+  afterInventoryWrite();
+  return result;
+}
+
 export default {
   mapInventoryRow,
-  listInventory
+  listInventory,
+  receiveStock,
+  adjustStock,
+  changeCondition
 };

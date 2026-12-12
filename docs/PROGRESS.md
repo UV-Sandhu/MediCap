@@ -34,7 +34,7 @@ Git: agents commit and push only to their own track branch, after the human appr
 | 5 | BE8 | Storage types and medicines | Done | GET /storage-types, GET/POST/PATCH /medicines implemented and verified. |
 | 6 | BE9 | Stock rule helpers and batches | Done | utils/stock.js, test/stock.test.js, GET/POST /batches, and GET /medicines/:id batches implemented and verified. |
 | 7 | BE10 | Inventory read endpoint | Done | GET /inventory implemented with role scoping, low/expiry/usable computation, and status filtering. |
-| 8 | BE11 | Inventory write operations and ledger | Not started | |
+| 8 | BE11 | Inventory write operations and ledger | Done | ledger.js and POST /inventory/receive, /adjust, /condition implemented with transactions and row locking. |
 | 9 | BE12 | Minimum stock settings and transaction history | Not started | |
 | - | CHECKPOINT | Catalogue and inventory done (feature F3). Human: do the F3 checks in Doc 13 (Q3), merge. | Waiting | |
 | 10 | BE13 | Alerts service, evaluator and endpoints | Not started | |
