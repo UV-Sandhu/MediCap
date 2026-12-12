@@ -9,7 +9,9 @@ import {
   listMedicines,
   getMedicineById,
   createMedicine,
-  updateMedicine
+  updateMedicine,
+  listBatches,
+  createBatch
 } from '../services/catalogService.js';
 
 const router = Router();
@@ -38,6 +40,31 @@ const updateMedicineSchema = z.object({
   description: z.string().trim().max(255).nullable().optional(),
   storageTypeId: z.coerce.number().int().positive().optional()
 });
+
+const dateStringSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be in YYYY-MM-DD format')
+  .refine((val) => {
+    const [y, m, d] = val.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+  }, 'Invalid calendar date');
+
+const listBatchesQuerySchema = z.object({
+  medicineId: z.coerce.number().int().positive().optional()
+});
+
+const createBatchSchema = z
+  .object({
+    medicineId: z.coerce.number().int().positive(),
+    batchNumber: z.string().trim().min(1).max(40),
+    manufacturingDate: dateStringSchema,
+    expiryDate: dateStringSchema
+  })
+  .refine((data) => data.expiryDate > data.manufacturingDate, {
+    message: 'Expiry date must be strictly after manufacturing date',
+    path: ['expiryDate']
+  });
 
 // GET /storage-types
 router.get(
@@ -87,6 +114,27 @@ router.patch(
   asyncHandler(async (req, res) => {
     const updated = await updateMedicine(req.params.id, req.body);
     return ok(res, updated);
+  })
+);
+
+// GET /batches
+router.get(
+  '/batches',
+  validate({ query: listBatchesQuerySchema }),
+  asyncHandler(async (req, res) => {
+    const batches = await listBatches(req.query);
+    return ok(res, batches);
+  })
+);
+
+// POST /batches - Admin or Operator
+router.post(
+  '/batches',
+  requireRole('Admin', 'Operator'),
+  validate({ body: createBatchSchema }),
+  asyncHandler(async (req, res) => {
+    const created = await createBatch(req.body);
+    return ok(res, created, 201);
   })
 );
 

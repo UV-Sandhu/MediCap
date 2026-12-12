@@ -1,6 +1,8 @@
 import { query } from '../db/pool.js';
+import env from '../config/env.js';
 import { toCamel } from '../utils/camel.js';
 import { badRequest, notFound } from '../utils/errors.js';
+import { batchFlags } from '../utils/stock.js';
 
 export function mapMedicine(row) {
   return {
@@ -16,6 +18,29 @@ export function mapMedicine(row) {
       maxTempC: Number(row.max_temp_c)
     },
     isTemperatureSensitive: row.type_name !== 'Ambient'
+  };
+}
+
+function formatDateOnly(val) {
+  if (val instanceof Date) {
+    return val.toISOString().slice(0, 10);
+  }
+  return String(val).slice(0, 10);
+}
+
+export function mapBatch(row) {
+  const manufacturingDate = formatDateOnly(row.manufacturing_date);
+  const expiryDate = formatDateOnly(row.expiry_date);
+  const flags = batchFlags(expiryDate, env.NEAR_EXPIRY_DAYS);
+
+  return {
+    batchId: Number(row.batch_id),
+    medicineId: Number(row.medicine_id),
+    medicineName: row.medicine_name,
+    batchNumber: row.batch_number,
+    manufacturingDate,
+    expiryDate,
+    ...flags
   };
 }
 
@@ -84,9 +109,10 @@ export async function getMedicineById(medicineId) {
   if (!row) {
     throw notFound('Medicine not found');
   }
+  const batches = await listBatches({ medicineId });
   return {
     ...mapMedicine(row),
-    batches: []
+    batches
   };
 }
 
@@ -152,11 +178,72 @@ export async function updateMedicine(medicineId, updates) {
   return mapMedicine(updated);
 }
 
+export async function listBatches({ medicineId } = {}) {
+  const params = [];
+  let whereClause = '';
+  if (medicineId !== undefined && medicineId !== null && medicineId !== '') {
+    whereClause = 'WHERE b.medicine_id = ?';
+    params.push(Number(medicineId));
+  }
+
+  const rows = await query(
+    `SELECT b.batch_id, b.medicine_id, m.medicine_name, b.batch_number,
+            b.manufacturing_date, b.expiry_date
+     FROM medicine_batches b
+     JOIN medicines m ON m.medicine_id = b.medicine_id
+     ${whereClause}
+     ORDER BY b.expiry_date ASC, b.batch_id ASC`,
+    params
+  );
+
+  return rows.map(mapBatch);
+}
+
+async function fetchBatchRow(batchId) {
+  const rows = await query(
+    `SELECT b.batch_id, b.medicine_id, m.medicine_name, b.batch_number,
+            b.manufacturing_date, b.expiry_date
+     FROM medicine_batches b
+     JOIN medicines m ON m.medicine_id = b.medicine_id
+     WHERE b.batch_id = ?`,
+    [batchId]
+  );
+  return rows && rows.length > 0 ? rows[0] : null;
+}
+
+export async function createBatch({
+  medicineId,
+  batchNumber,
+  manufacturingDate,
+  expiryDate
+}) {
+  if (expiryDate <= manufacturingDate) {
+    throw badRequest('Expiry date must be strictly after manufacturing date');
+  }
+
+  const med = await fetchMedicineRow(medicineId);
+  if (!med) {
+    throw badRequest('Referenced medicine does not exist');
+  }
+
+  const result = await query(
+    `INSERT INTO medicine_batches (medicine_id, batch_number, manufacturing_date, expiry_date)
+     VALUES (?, ?, ?, ?)`,
+    [medicineId, batchNumber, manufacturingDate, expiryDate]
+  );
+
+  const row = await fetchBatchRow(result.insertId);
+  return mapBatch(row);
+}
+
 export default {
   mapMedicine,
+  mapBatch,
   listStorageTypes,
   listMedicines,
   getMedicineById,
   createMedicine,
-  updateMedicine
+  updateMedicine,
+  listBatches,
+  createBatch
 };

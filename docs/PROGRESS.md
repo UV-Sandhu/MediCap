@@ -32,7 +32,7 @@ Git: agents commit and push only to their own track branch, after the human appr
 | 4 | BE7 | Foundation tests | Done | test/helpers.js, test/auth.test.js, test/stations.test.js, test/users.test.js created. 139/139 tests pass repeatedly. |
 | - | CHECKPOINT | Foundation, login and stations done. Human: run npm test, merge into master (Team Guide, section 6), tell Track 2 that /auth and /stations are live. | Waiting | |
 | 5 | BE8 | Storage types and medicines | Done | GET /storage-types, GET/POST/PATCH /medicines implemented and verified. |
-| 6 | BE9 | Stock rule helpers and batches | Not started | |
+| 6 | BE9 | Stock rule helpers and batches | Done | utils/stock.js, test/stock.test.js, GET/POST /batches, and GET /medicines/:id batches implemented and verified. |
 | 7 | BE10 | Inventory read endpoint | Not started | |
 | 8 | BE11 | Inventory write operations and ledger | Not started | |
 | 9 | BE12 | Minimum stock settings and transaction history | Not started | |
