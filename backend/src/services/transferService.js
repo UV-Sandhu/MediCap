@@ -1,8 +1,10 @@
-import { query } from '../db/pool.js';
+import { query, withTransaction } from '../db/pool.js';
 import { resolveStationScope } from '../middleware/roles.js';
-import { forbidden, notFound } from '../utils/errors.js';
+import { badRequest, conflict, forbidden, notFound } from '../utils/errors.js';
+import { daysUntil } from '../utils/stock.js';
 import { parseTransferRef } from '../utils/transferStatus.js';
 import { getShipmentSummaries } from './shipmentQueries.js';
+import { createAlertIfNew } from './alertService.js';
 
 function toIsoOrNull(val) {
   if (val === null || val === undefined) return null;
@@ -188,8 +190,137 @@ export async function getTransferDetail(user, ref) {
   };
 }
 
+function shortStationName(name) {
+  return String(name || '').split('-')[0].trim();
+}
+
+export async function usableAtStation(conn, stationId, batchId) {
+  const [rows] = await conn.query(
+    `SELECT i.inventory_id, i.quantity, i.reserved_quantity, b.expiry_date
+     FROM inventory i
+     JOIN medicine_batches b ON b.batch_id = i.batch_id
+     WHERE i.station_id = ? AND i.batch_id = ? AND i.condition_status = 'Usable'
+     FOR UPDATE`,
+    [stationId, batchId]
+  );
+
+  if (!rows || rows.length === 0) {
+    return 0;
+  }
+
+  const row = rows[0];
+  const expiryStr =
+    row.expiry_date instanceof Date
+      ? row.expiry_date.toISOString().slice(0, 10)
+      : String(row.expiry_date).slice(0, 10);
+
+  if (daysUntil(expiryStr) < 0) {
+    return 0;
+  }
+
+  return Math.max(0, Number(row.quantity) - Number(row.reserved_quantity));
+}
+
+export async function createTransfer(user, { sourceStationId, destinationStationId, items }) {
+  let effectiveSourceId;
+  if (user.role === 'Operator') {
+    effectiveSourceId = Number(user.stationId);
+  } else {
+    if (sourceStationId === undefined || sourceStationId === null) {
+      throw badRequest('sourceStationId is required');
+    }
+    effectiveSourceId = Number(sourceStationId);
+  }
+
+  const destId = Number(destinationStationId);
+  if (effectiveSourceId === destId) {
+    throw badRequest('Source and destination stations must differ');
+  }
+
+  const transferResult = await withTransaction(async (conn) => {
+    const [stationRows] = await conn.query(
+      'SELECT station_id, station_name, status FROM stations WHERE station_id IN (?, ?)',
+      [effectiveSourceId, destId]
+    );
+
+    const srcStation = stationRows.find((s) => Number(s.station_id) === effectiveSourceId);
+    const destStation = stationRows.find((s) => Number(s.station_id) === destId);
+
+    if (!srcStation || srcStation.status !== 'Active') {
+      throw badRequest('Source station must exist and be Active');
+    }
+    if (!destStation || destStation.status !== 'Active') {
+      throw badRequest('Destination station must exist and be Active');
+    }
+
+    // Lock and check usable availability in deterministic batch order
+    const sortedItems = [...items].sort((a, b) => a.batchId - b.batchId);
+    const shortfalls = [];
+
+    for (const item of sortedItems) {
+      const available = await usableAtStation(conn, effectiveSourceId, item.batchId);
+      if (available < item.quantity) {
+        shortfalls.push({
+          batchId: item.batchId,
+          requested: item.quantity,
+          available
+        });
+      }
+    }
+
+    if (shortfalls.length > 0) {
+      // Restore original item order in details for clarity
+      const byBatch = new Map(shortfalls.map((s) => [s.batchId, s]));
+      const orderedShortfalls = items
+        .map((it) => byBatch.get(it.batchId))
+        .filter(Boolean);
+      throw conflict('INSUFFICIENT_STOCK', 'Insufficient usable stock for transfer', orderedShortfalls);
+    }
+
+    const [insRes] = await conn.query(
+      `INSERT INTO transfers
+         (source_station_id, destination_station_id, requested_by, status, request_date)
+       VALUES (?, ?, ?, 'Requested', UTC_TIMESTAMP())`,
+      [effectiveSourceId, destId, user.userId]
+    );
+    const transferId = insRes.insertId;
+
+    for (const item of items) {
+      await conn.query(
+        'INSERT INTO transfer_items (transfer_id, batch_id, quantity) VALUES (?, ?, ?)',
+        [transferId, item.batchId, item.quantity]
+      );
+    }
+
+    await conn.query(
+      `INSERT INTO transfer_status_history (transfer_id, status, changed_by, changed_at)
+       VALUES (?, 'Requested', ?, UTC_TIMESTAMP())`,
+      [transferId, user.userId]
+    );
+
+    return {
+      transferId,
+      sourceStationName: srcStation.station_name,
+      destinationStationName: destStation.station_name
+    };
+  });
+
+  const code = `TR-${1000 + transferResult.transferId}`;
+  await createAlertIfNew({
+    alertType: 'Pending_Transfer',
+    severity: 'Info',
+    message: `Transfer ${code} (${shortStationName(transferResult.sourceStationName)} to ${shortStationName(transferResult.destinationStationName)}) is waiting for approval`,
+    stationId: effectiveSourceId,
+    transferId: transferResult.transferId
+  });
+
+  return getTransferDetail(user, transferResult.transferId);
+}
+
 export default {
   mapSummary,
+  usableAtStation,
   listTransfers,
-  getTransferDetail
+  getTransferDetail,
+  createTransfer
 };

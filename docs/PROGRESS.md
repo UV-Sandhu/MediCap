@@ -41,7 +41,7 @@ Git: agents commit and push only to their own track branch, after the human appr
 | 11 | BE14 | Dashboard summary | Done | GET /dashboard/summary implemented and verified against Doc 05 numbers for Admin and Station B. |
 | - | CHECKPOINT | Alerts and dashboard summary done (feature F4). Human: check dashboard numbers against Doc 05 BE14, merge. | Waiting | |
 | 12 | BE15 | Transfer read model (list, detail, search) | Done | transferStatus.js, shipmentQueries.js, transferService.js, and GET /transfers endpoints implemented and verified. |
-| 13 | BE16 | Create transfer | Not started | |
+| 13 | BE16 | Create transfer | Done | usableAtStation and POST /transfers implemented with validation, history, and Pending_Transfer alert. |
 | 14 | BE17 | Approve and cancel | Not started | |
 | 15 | BE18 | Dispatch and stock reservation | Not started | |
 | 16 | BE19 | Receive and stock movement | Not started | |
