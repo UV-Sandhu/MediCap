@@ -356,10 +356,133 @@ export async function changeCondition(user, { stationId, batchId, from, to, quan
   return result;
 }
 
+export async function listSettings(user, { stationId } = {}) {
+  const scopedStationId = resolveStationScope(user, stationId);
+
+  const params = [];
+  let whereClause = '';
+  if (scopedStationId !== null) {
+    whereClause = 'WHERE sms.station_id = ?';
+    params.push(scopedStationId);
+  }
+
+  const rows = await query(
+    `SELECT sms.station_id, sms.medicine_id, m.medicine_name, sms.minimum_stock
+     FROM station_medicine_settings sms
+     JOIN medicines m ON m.medicine_id = sms.medicine_id
+     ${whereClause}
+     ORDER BY sms.station_id ASC, m.medicine_name ASC`,
+    params
+  );
+
+  return rows.map((row) => ({
+    stationId: Number(row.station_id),
+    medicineId: Number(row.medicine_id),
+    medicineName: row.medicine_name,
+    minimumStock: Number(row.minimum_stock)
+  }));
+}
+
+export async function upsertSetting(user, { stationId, medicineId, minimumStock }) {
+  assertStationAccess(user, stationId);
+
+  const stationRows = await query(
+    'SELECT station_id, status FROM stations WHERE station_id = ?',
+    [stationId]
+  );
+  if (!stationRows || stationRows.length === 0) {
+    throw notFound('Station not found');
+  }
+  if (stationRows[0].status !== 'Active') {
+    throw conflict('STATION_INACTIVE', 'Station is inactive');
+  }
+
+  const medRows = await query(
+    'SELECT medicine_id, medicine_name FROM medicines WHERE medicine_id = ?',
+    [medicineId]
+  );
+  if (!medRows || medRows.length === 0) {
+    throw notFound('Medicine not found');
+  }
+
+  await query(
+    `INSERT INTO station_medicine_settings (station_id, medicine_id, minimum_stock)
+     VALUES (?, ?, ?)
+     ON DUPLICATE KEY UPDATE minimum_stock = VALUES(minimum_stock)`,
+    [stationId, medicineId, minimumStock]
+  );
+
+  afterInventoryWrite();
+
+  return {
+    stationId: Number(stationId),
+    medicineId: Number(medicineId),
+    medicineName: medRows[0].medicine_name,
+    minimumStock: Number(minimumStock)
+  };
+}
+
+export async function listTransactions(user, { stationId, batchId, limit = 50 } = {}) {
+  const scopedStationId = resolveStationScope(user, stationId);
+  const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), 200);
+
+  const conditions = [];
+  const params = [];
+
+  if (scopedStationId !== null) {
+    conditions.push('st.station_id = ?');
+    params.push(scopedStationId);
+  }
+
+  if (batchId !== undefined && batchId !== null && batchId !== '') {
+    conditions.push('st.batch_id = ?');
+    params.push(Number(batchId));
+  }
+
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+  params.push(safeLimit);
+
+  const rows = await query(
+    `SELECT st.transaction_id, st.station_id, s.station_name,
+            st.batch_id, b.batch_number, m.medicine_name,
+            st.condition_status, st.transaction_type, st.quantity_change,
+            u.full_name AS performed_by_name,
+            st.transfer_id, st.created_at, st.notes
+     FROM stock_transactions st
+     JOIN stations s ON s.station_id = st.station_id
+     JOIN medicine_batches b ON b.batch_id = st.batch_id
+     JOIN medicines m ON m.medicine_id = b.medicine_id
+     JOIN users u ON u.user_id = st.performed_by
+     ${whereClause}
+     ORDER BY st.created_at DESC, st.transaction_id DESC
+     LIMIT ?`,
+    params
+  );
+
+  return rows.map((row) => ({
+    transactionId: Number(row.transaction_id),
+    stationId: Number(row.station_id),
+    stationName: row.station_name,
+    batchId: Number(row.batch_id),
+    batchNumber: row.batch_number,
+    medicineName: row.medicine_name,
+    conditionStatus: row.condition_status,
+    transactionType: row.transaction_type,
+    quantityChange: Number(row.quantity_change),
+    performedByName: row.performed_by_name,
+    transferId: row.transfer_id !== null && row.transfer_id !== undefined ? Number(row.transfer_id) : null,
+    createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : new Date(row.created_at).toISOString(),
+    notes: row.notes ?? null
+  }));
+}
+
 export default {
   mapInventoryRow,
   listInventory,
   receiveStock,
   adjustStock,
-  changeCondition
+  changeCondition,
+  listSettings,
+  upsertSetting,
+  listTransactions
 };

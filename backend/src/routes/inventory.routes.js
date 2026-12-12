@@ -7,7 +7,10 @@ import {
   listInventory,
   receiveStock,
   adjustStock,
-  changeCondition
+  changeCondition,
+  listSettings,
+  upsertSetting,
+  listTransactions
 } from '../services/inventoryService.js';
 
 const router = Router();
@@ -85,6 +88,25 @@ router.post(
   })
 );
 
+const settingsQuerySchema = z.object({
+  stationId: optionalPositiveInt
+});
+
+const putSettingsSchema = z.object({
+  stationId: z.coerce.number().int().positive(),
+  medicineId: z.coerce.number().int().positive(),
+  minimumStock: z.coerce.number().int().min(0)
+});
+
+const transactionsQuerySchema = z.object({
+  stationId: optionalPositiveInt,
+  batchId: optionalPositiveInt,
+  limit: z.preprocess(
+    (v) => (v === '' || v === undefined ? undefined : v),
+    z.coerce.number().int().min(1).max(200).optional()
+  )
+});
+
 // POST /inventory/condition
 router.post(
   '/condition',
@@ -92,6 +114,36 @@ router.post(
   asyncHandler(async (req, res) => {
     const result = await changeCondition(req.user, req.body);
     return ok(res, result);
+  })
+);
+
+// GET /inventory/settings
+router.get(
+  '/settings',
+  validate({ query: settingsQuerySchema }),
+  asyncHandler(async (req, res) => {
+    const settings = await listSettings(req.user, req.query);
+    return ok(res, settings);
+  })
+);
+
+// PUT /inventory/settings
+router.put(
+  '/settings',
+  validate({ body: putSettingsSchema }),
+  asyncHandler(async (req, res) => {
+    const saved = await upsertSetting(req.user, req.body);
+    return ok(res, saved);
+  })
+);
+
+// GET /inventory/transactions
+router.get(
+  '/transactions',
+  validate({ query: transactionsQuerySchema }),
+  asyncHandler(async (req, res) => {
+    const transactions = await listTransactions(req.user, req.query);
+    return ok(res, transactions);
   })
 );
 
