@@ -6,6 +6,7 @@ import userRoutes from './users.routes.js';
 import catalogRoutes from './catalog.routes.js';
 import inventoryRoutes from './inventory.routes.js';
 import alertRoutes from './alerts.routes.js';
+import dashboardRoutes from './dashboard.routes.js';
 import weatherRoutes from './weather.routes.js';
 import temperatureRoutes from './temperature.routes.js';
 import { requireAuth } from '../middleware/auth.js';
@@ -23,6 +24,7 @@ router.use('/users', userRoutes);
 router.use('/', catalogRoutes);
 router.use('/inventory', inventoryRoutes);
 router.use('/alerts', alertRoutes);
+router.use('/dashboard', dashboardRoutes);
 router.use('/weather', weatherRoutes);
 router.use('/temperature', temperatureRoutes);
 
