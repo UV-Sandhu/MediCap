@@ -58,7 +58,7 @@ Git: agents commit and push only to their own track branch, after the human appr
 | 1 | FA1 | ASP.NET Core MVC project setup | Done | .NET 8 MVC app created in frontend/MediCap.Web on http://localhost:5000 with MediCapOptions (UseMocks: true in Development), Inter 400-700 and Leaflet 1.9.4 vendored locally under wwwroot/lib/. Build 0W/0E. |
 | 2 | FA2 | Design tokens and global styles | Done | Added tokens.css (all palette, status, stock, alert, spacing, radii, typography, shadow tokens) and global.css reset/helpers. Removed unused template CSS/validation partials. Linked Inter + tokens + global in _Layout.cshtml. |
 | 3 | FA3 | Typed API client, API proxy and mock mode | Done | Added IMediCapApiClient, MediCapApiClient (UseMocks switch + HTTP Bearer forwarding), ApiException, ApiProxyController (/api-proxy/{**path}), MockStore, MockRouter, Auth/Station/Health fixtures & handlers, and wwwroot/js/api.js. Build 0W/0E. |
-| 4 | FA4 | Cookie authentication and role-protected routes | Not started | |
+| 4 | FA4 | Cookie authentication and role-protected routes | Done | Configured medicap_auth HttpOnly cookie auth (8h, LoginPath=/login, AccessDeniedPath=/dashboard), AccountController (/login, /logout, /), role-guarded controllers (/users Admin-only), placeholder views, and 404 handling (excluding /api-proxy). Build 0W/0E. |
 | 5 | FA5 | Login page | Not started | |
 | 6 | FA6 | App layout and sidebar | Not started | |
 | 7 | FA7 | UI kit part 1: feedback and display | Not started | |
