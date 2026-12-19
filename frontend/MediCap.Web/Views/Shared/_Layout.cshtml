@@ -7,10 +7,40 @@
     <link rel="stylesheet" href="~/lib/inter/inter.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/tokens.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/global.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/layout.css" asp-append-version="true" />
     @RenderSection("Styles", required: false)
 </head>
 <body>
-    @RenderBody()
+    @if (User.Identity?.IsAuthenticated == true)
+    {
+        <div class="mc-app-shell">
+            <div class="mc-mobile-bar">
+                <button type="button" id="mc-menu-btn" class="mc-mobile-menu-btn" aria-label="Open navigation">
+                    @IconHelper.Svg("menu", 20)
+                </button>
+                <a href="/dashboard" class="mc-mobile-brand">
+                    <span class="mc-brand-tile mc-brand-tile-sm">@IconHelper.Svg("plus", 14)</span>
+                    <span>MediCap</span>
+                </a>
+            </div>
+
+            <partial name="_Sidebar" />
+
+            <main class="mc-main">
+                <div class="mc-main-inner">
+                    @RenderBody()
+                </div>
+            </main>
+        </div>
+        <div id="mc-toast-root" class="mc-toast-root" aria-live="polite" aria-atomic="true"></div>
+        <script type="module" src="~/js/layout.js" asp-append-version="true"></script>
+    }
+    else
+    {
+        <main class="mc-unauth-main">
+            @RenderBody()
+        </main>
+    }
     @RenderSection("Scripts", required: false)
 </body>
 </html>

@@ -1,0 +1,83 @@
+@using System.Security.Claims
+@{
+    var path = (Context.Request.Path.Value ?? string.Empty).ToLowerInvariant();
+    bool IsActive(string href) => path == href || path.StartsWith(href + "/");
+
+    var fullName = User.Identity?.Name ?? "User";
+    var role = User.FindFirst(ClaimTypes.Role)?.Value ?? "Operator";
+    var stationName = User.FindFirst("station_name")?.Value ?? string.Empty;
+    var shortStation = stationName.Contains(" - ")
+        ? stationName.Split(" - ")[0].Trim()
+        : stationName.Contains('-')
+            ? stationName.Split('-')[0].Trim()
+            : stationName;
+    var roleLine = role.Equals("Admin", StringComparison.OrdinalIgnoreCase)
+        ? "Master Control"
+        : string.IsNullOrWhiteSpace(shortStation) ? "Operator" : $"{shortStation} Operator";
+    var initial = string.IsNullOrWhiteSpace(fullName) ? "U" : fullName[..1].ToUpperInvariant();
+}
+
+<aside id="mc-sidebar" class="mc-sidebar" aria-label="Main navigation">
+    <div class="mc-sidebar-top">
+        <a href="/dashboard" class="mc-brand">
+            <span class="mc-brand-tile">@IconHelper.Svg("plus", 18)</span>
+            <span class="mc-brand-name">MediCap</span>
+        </a>
+
+        <button type="button" id="mc-drawer-close" class="mc-sidebar-close" aria-label="Close navigation">
+            @IconHelper.Svg("close", 18)
+        </button>
+    </div>
+
+    <nav class="mc-nav">
+        <a href="/dashboard" class="mc-nav-link @(IsActive("/dashboard") ? "mc-nav-active" : "")">
+            @IconHelper.Svg("dashboard", 17)
+            <span>Dashboard</span>
+        </a>
+        <a href="/inventory" class="mc-nav-link @(IsActive("/inventory") ? "mc-nav-active" : "")">
+            @IconHelper.Svg("box", 17)
+            <span>Inventory</span>
+        </a>
+        <a href="/transfers" class="mc-nav-link @(IsActive("/transfers") ? "mc-nav-active" : "")">
+            @IconHelper.Svg("truck", 17)
+            <span>Transfers</span>
+        </a>
+        <a href="/alerts" class="mc-nav-link @(IsActive("/alerts") ? "mc-nav-active" : "")">
+            @IconHelper.Svg("bell", 17)
+            <span>Alerts</span>
+            <span id="mc-alert-badge" class="mc-nav-badge" hidden>0</span>
+        </a>
+        <a href="/simulation" class="mc-nav-link @(IsActive("/simulation") ? "mc-nav-active" : "")">
+            @IconHelper.Svg("mapPin", 17)
+            <span>Simulation</span>
+        </a>
+        <a href="/reports" class="mc-nav-link @(IsActive("/reports") ? "mc-nav-active" : "")">
+            @IconHelper.Svg("fileText", 17)
+            <span>Reports</span>
+        </a>
+        @if (User.IsInRole("Admin"))
+        {
+            <a href="/users" class="mc-nav-link @(IsActive("/users") ? "mc-nav-active" : "")">
+                @IconHelper.Svg("users", 17)
+                <span>User Management</span>
+            </a>
+        }
+    </nav>
+
+    <div class="mc-sidebar-footer">
+        <div class="mc-user-card">
+            <span class="mc-user-avatar" aria-hidden="true">@initial</span>
+            <div class="mc-user-meta">
+                <div class="mc-user-name" title="@fullName">@fullName</div>
+                <div class="mc-user-role">@roleLine</div>
+            </div>
+            <form method="post" action="/logout" class="mc-logout-form">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="mc-logout-btn" title="Sign out" aria-label="Sign out">
+                    @IconHelper.Svg("logout", 16)
+                </button>
+            </form>
+        </div>
+    </div>
+</aside>
+<div id="mc-sidebar-backdrop" class="mc-sidebar-backdrop" hidden></div>

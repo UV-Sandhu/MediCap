@@ -60,7 +60,7 @@ Git: agents commit and push only to their own track branch, after the human appr
 | 3 | FA3 | Typed API client, API proxy and mock mode | Done | Added IMediCapApiClient, MediCapApiClient (UseMocks switch + HTTP Bearer forwarding), ApiException, ApiProxyController (/api-proxy/{**path}), MockStore, MockRouter, Auth/Station/Health fixtures & handlers, and wwwroot/js/api.js. Build 0W/0E. |
 | 4 | FA4 | Cookie authentication and role-protected routes | Done | Configured medicap_auth HttpOnly cookie auth (8h, LoginPath=/login, AccessDeniedPath=/dashboard), AccountController (/login, /logout, /), role-guarded controllers (/users Admin-only), placeholder views, and 404 handling (excluding /api-proxy). Build 0W/0E. |
 | 5 | FA5 | Login page | Done | Built standalone two-column login page matching reference design (login.png): MediCap brand panel, chips, centered card, antiforgery POST, Show/Hide toggle, client/server errors, Signing in... disable state, responsive <900px. |
-| 6 | FA6 | App layout and sidebar | Not started | |
+| 6 | FA6 | App layout and sidebar | Done | Built IconHelper (26 inline SVGs), _Sidebar (205px, MediCap brand, alert badge, Admin-only User Management, user card, POST logout), _PageHeader, _Layout shell, layout.css (responsive drawer <900px), and layout.js (10s /alerts/count poll + drawer). |
 | 7 | FA7 | UI kit part 1: feedback and display | Not started | |
 | 8 | FA8 | UI kit part 2: data and forms, formatters, polling | Not started | |
 | - | CHECKPOINT | Foundation, login and layout done (mock mode). Human: open /kit and the login page, compare with the screenshots, merge. | Waiting | |
