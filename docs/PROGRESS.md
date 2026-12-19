@@ -62,7 +62,7 @@ Git: agents commit and push only to their own track branch, after the human appr
 | 5 | FA5 | Login page | Done | Built standalone two-column login page matching reference design (login.png): MediCap brand panel, chips, centered card, antiforgery POST, Show/Hide toggle, client/server errors, Signing in... disable state, responsive <900px. |
 | 6 | FA6 | App layout and sidebar | Done | Built IconHelper (26 inline SVGs), _Sidebar (205px, MediCap brand, alert badge, Admin-only User Management, user card, POST logout), _PageHeader, _Layout shell, layout.css (responsive drawer <900px), and layout.js (10s /alerts/count poll + drawer). |
 | 7 | FA7 | UI kit part 1: feedback and display | Done | Built components.css, LabelHelper/labels.js, toast.js, all 8 UI partials (StatCard, StatusPill, DirectionTag, CountPill, LivePill, AlertCard, EmptyState, ErrorState), KitController, and /kit showcase page. |
-| 8 | FA8 | UI kit part 2: data and forms, formatters, polling | Not started | |
+| 8 | FA8 | UI kit part 2: data and forms, formatters, polling | Done | Added FormatHelper/format.js, polling.js (createPoller), modal.js (modal/drawer/confirmDialog), extended components.css (table, forms, tabs, modal, drawer), switched layout.js alert poll to createPoller, and extended /kit with interactive demos + 2s /api-proxy/health poller. |
 | - | CHECKPOINT | Foundation, login and layout done (mock mode). Human: open /kit and the login page, compare with the screenshots, merge. | Waiting | |
 | 9 | FB1 | Dashboard | Not started | |
 | - | CHECKPOINT | Dashboard done. Human: compare with the dashboard screenshot, then check it against the real backend when Track 1 has merged BE14. | Waiting | |

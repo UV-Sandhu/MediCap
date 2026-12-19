@@ -1,4 +1,5 @@
 import { api } from './api.js';
+import { createPoller } from './polling.js';
 
 const badge = document.getElementById('mc-alert-badge');
 const sidebar = document.getElementById('mc-sidebar');
@@ -18,25 +19,20 @@ function setBadge(count) {
   }
 }
 
-export async function refreshAlertCount() {
-  if (!badge) return;
-  try {
-    const data = await api.get('/alerts/count');
-    setBadge(data?.open ?? 0);
-  } catch {
-    // Keep last known count on transient errors.
-  }
+const badgePoller = badge
+  ? createPoller(() => api.get('/alerts/count'), 10000, {
+      onData: (data) => setBadge(data?.open ?? 0)
+    })
+  : null;
+
+export function refreshAlertCount() {
+  return badgePoller ? badgePoller.refresh() : Promise.resolve();
 }
 
 window.mcRefreshAlertCount = refreshAlertCount;
 
-if (badge) {
-  refreshAlertCount();
-  setInterval(() => {
-    if (document.visibilityState !== 'hidden') {
-      refreshAlertCount();
-    }
-  }, 10000);
+if (badgePoller) {
+  badgePoller.start();
 }
 
 function openDrawer() {

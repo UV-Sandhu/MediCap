@@ -2,7 +2,7 @@
     ViewData["Title"] = "UI Kit";
 }
 
-<partial name="_PageHeader" model='new PageHeaderViewModel { Title = "UI Kit", Subtitle = "Reusable MediCap display and feedback components." }' />
+<partial name="_PageHeader" model='new PageHeaderViewModel { Title = "UI Kit", Subtitle = "Reusable MediCap display, feedback, form, and polling components." }' />
 
 <div class="mc-stack" style="gap: 20px;">
     <section class="mc-card mc-card-pad">
@@ -20,10 +20,10 @@
     <section class="mc-card mc-card-pad">
         <h2 style="margin-bottom: 14px;">Stat Cards</h2>
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px;">
-            <partial name="UI/_StatCard" model='new StatCardViewModel("Medicine types", "10", "Across all stations")' />
-            <partial name="UI/_StatCard" model='new StatCardViewModel("Units available", "2,557", "Total usable stock")' />
-            <partial name="UI/_StatCard" model='new StatCardViewModel("Low stock items", "3", "Below minimum level", Warn: true)' />
-            <partial name="UI/_StatCard" model='new StatCardViewModel("Near-expiry batches", "1", "Expiring within 30 days", Warn: true)' />
+            <partial name="UI/_StatCard" model='new StatCardViewModel("Medicine types", FormatHelper.FormatNumber(10), "Across all stations")' />
+            <partial name="UI/_StatCard" model='new StatCardViewModel("Units available", FormatHelper.FormatNumber(2557), "Total usable stock")' />
+            <partial name="UI/_StatCard" model='new StatCardViewModel("Low stock items", FormatHelper.FormatNumber(3), "Below minimum level", Warn: true)' />
+            <partial name="UI/_StatCard" model='new StatCardViewModel("Near-expiry batches", FormatHelper.FormatNumber(1), "Expiring within 30 days", Warn: true)' />
         </div>
     </section>
 
@@ -66,13 +66,105 @@
         </div>
     </section>
 
+    <section class="mc-card">
+        <div class="mc-card-header">
+            <h2 class="mc-card-title">Tabs &amp; Data Table</h2>
+            <partial name="UI/_CountPill" model='new CountPillViewModel("3 sample rows")' />
+        </div>
+        <div style="padding: 0 20px;">
+            <div class="mc-tabs" role="tablist">
+                <button type="button" class="mc-tab mc-tab-active" data-kit-tab="all">All</button>
+                <button type="button" class="mc-tab" data-kit-tab="active">Active</button>
+                <button type="button" class="mc-tab" data-kit-tab="completed">Completed</button>
+            </div>
+        </div>
+        <div class="mc-table-wrap">
+            <table class="mc-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Route</th>
+                        <th>Direction</th>
+                        <th>Status</th>
+                        <th>ETA</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr class="mc-row-clickable" data-kit-group="active">
+                        <td><strong>TR-1001</strong></td>
+                        <td>Station A → Station B</td>
+                        <td><partial name="UI/_DirectionTag" model='new DirectionTagViewModel("Inbound")' /></td>
+                        <td><partial name="UI/_StatusPill" model='new StatusPillViewModel("In Transit")' /></td>
+                        <td class="mc-muted">10:15 AM</td>
+                    </tr>
+                    <tr class="mc-row-clickable" data-kit-group="active">
+                        <td><strong>TR-1004</strong></td>
+                        <td>Station A → Station E</td>
+                        <td><partial name="UI/_DirectionTag" model='new DirectionTagViewModel("Outbound")' /></td>
+                        <td><partial name="UI/_StatusPill" model='new StatusPillViewModel("Requested")' /></td>
+                        <td class="mc-muted">Pending</td>
+                    </tr>
+                    <tr class="mc-row-clickable mc-row-muted" data-kit-group="completed">
+                        <td><strong>TR-1003</strong></td>
+                        <td>Station D → Station A</td>
+                        <td><partial name="UI/_DirectionTag" model='new DirectionTagViewModel("Inbound")' /></td>
+                        <td><partial name="UI/_StatusPill" model='new StatusPillViewModel("Received")' /></td>
+                        <td class="mc-muted">Delivered</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
     <section class="mc-card mc-card-pad">
-        <h2 style="margin-bottom: 14px;">Toasts &amp; States</h2>
+        <h2 style="margin-bottom: 14px;">Form Controls</h2>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px;">
+            <div class="mc-field">
+                <label for="kit-name">Station name</label>
+                <input id="kit-name" class="mc-input" placeholder="Station F - Hubballi" />
+                <span class="mc-field-hint">Max 80 characters</span>
+            </div>
+            <div class="mc-field">
+                <label for="kit-select">Storage type</label>
+                <select id="kit-select" class="mc-select">
+                    <option>Ambient (15.0 to 25.0 °C)</option>
+                    <option>Refrigerated (2.0 to 8.0 °C)</option>
+                    <option>Ultra-Cold (-90.0 to -60.0 °C)</option>
+                </select>
+            </div>
+            <div class="mc-field">
+                <label for="kit-err">Invalid input</label>
+                <input id="kit-err" class="mc-input mc-invalid" value="-5" />
+                <span class="mc-field-error">Quantity must be greater than zero.</span>
+            </div>
+        </div>
+    </section>
+
+    <section class="mc-card mc-card-pad">
+        <h2 style="margin-bottom: 14px;">Toasts, Modals, Drawer &amp; Live Poller</h2>
         <div class="mc-row" style="flex-wrap: wrap; margin-bottom: 16px;">
             <button type="button" class="mc-btn mc-btn-primary mc-btn-sm" id="kit-toast-ok">Success toast</button>
             <button type="button" class="mc-btn mc-btn-danger mc-btn-sm" id="kit-toast-err">Error toast</button>
             <button type="button" class="mc-btn mc-btn-secondary mc-btn-sm" id="kit-toast-info">Info toast</button>
+            <button type="button" class="mc-btn mc-btn-secondary mc-btn-sm" id="kit-open-modal">Open modal</button>
+            <button type="button" class="mc-btn mc-btn-secondary mc-btn-sm" id="kit-open-confirm">Confirm dialog</button>
+            <button type="button" class="mc-btn mc-btn-secondary mc-btn-sm" id="kit-open-drawer">Open drawer</button>
         </div>
+
+        <div class="mc-row" style="flex-wrap: wrap; margin-bottom: 16px; padding: 12px 14px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface-muted);">
+            <partial name="UI/_LivePill" model='new LivePillViewModel(true, "Polling /api-proxy/health...", "kit-poll-pill")' />
+            <span id="kit-poll-out" class="mc-muted" style="font-size: 13px;">Waiting for first poll...</span>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; font-size: 13px; margin-bottom: 18px;">
+            <div><strong>formatNumber:</strong> @FormatHelper.FormatNumber(2557)</div>
+            <div><strong>formatDate:</strong> @FormatHelper.FormatDate("2026-11-14")</div>
+            <div><strong>formatDuration:</strong> @FormatHelper.FormatDuration(278)</div>
+            <div><strong>formatTemp:</strong> @FormatHelper.FormatTemp(31.2)</div>
+            <div><strong>formatKm:</strong> @FormatHelper.FormatKm(142.6)</div>
+            <div><strong>formatExpiry:</strong> @FormatHelper.FormatExpiry(21)</div>
+        </div>
+
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px;">
             <partial name="UI/_EmptyState" model='new EmptyStateViewModel("Nothing needs attention", "All station and shipment alerts have been acknowledged.", "check")' />
             <partial name="UI/_ErrorState" model='new ErrorStateViewModel("Unable to load data", "The API did not respond in time. Please try again.", RetryHref: "/kit")' />
@@ -80,11 +172,93 @@
     </section>
 </div>
 
+<div id="kit-modal" class="mc-modal-backdrop" hidden>
+    <div class="mc-modal" role="dialog" aria-modal="true">
+        <div class="mc-modal-header">
+            <h3>Sample Modal</h3>
+            <button type="button" class="mc-btn mc-btn-ghost mc-btn-sm" data-close-modal="kit-modal">@IconHelper.Svg("close", 16)</button>
+        </div>
+        <div class="mc-modal-body">
+            <p class="mc-muted">Press Escape or click outside this dialog to dismiss it.</p>
+        </div>
+        <div class="mc-modal-footer">
+            <button type="button" class="mc-btn mc-btn-secondary mc-btn-sm" data-close-modal="kit-modal">Close</button>
+        </div>
+    </div>
+</div>
+
+<div id="kit-drawer" class="mc-drawer-backdrop" hidden>
+    <div class="mc-drawer" role="dialog" aria-modal="true">
+        <div class="mc-modal-header">
+            <h3>Sample Drawer</h3>
+            <button type="button" class="mc-btn mc-btn-ghost mc-btn-sm" data-close-drawer="kit-drawer">@IconHelper.Svg("close", 16)</button>
+        </div>
+        <div class="mc-drawer-body">
+            <p class="mc-muted">Drawers slide in from the right (480px wide) for shipment details and ledger history.</p>
+        </div>
+    </div>
+</div>
+
 @section Scripts {
 <script type="module">
   import { toast } from '/js/toast.js';
+  import { api } from '/js/api.js';
+  import { createPoller } from '/js/polling.js';
+  import { formatTime } from '/js/format.js';
+  import { openModal, closeModal, openDrawer, closeDrawer, confirmDialog } from '/js/modal.js';
+
   document.getElementById('kit-toast-ok')?.addEventListener('click', () => toast.success('Transfer request submitted'));
   document.getElementById('kit-toast-err')?.addEventListener('click', () => toast.error('Insufficient stock for INS-2606'));
   document.getElementById('kit-toast-info')?.addEventListener('click', () => toast.info('Polling paused while tab is hidden'));
+
+  document.getElementById('kit-open-modal')?.addEventListener('click', () => openModal('kit-modal'));
+  document.getElementById('kit-open-drawer')?.addEventListener('click', () => openDrawer('kit-drawer'));
+  document.querySelectorAll('[data-close-modal]').forEach((b) =>
+    b.addEventListener('click', () => closeModal(b.dataset.closeModal)));
+  document.querySelectorAll('[data-close-drawer]').forEach((b) =>
+    b.addEventListener('click', () => closeDrawer(b.dataset.closeDrawer)));
+
+  document.getElementById('kit-open-confirm')?.addEventListener('click', async () => {
+    const ok = await confirmDialog({
+      title: 'Dispatch transfer TR-1004?',
+      message: 'Stock will be reserved at Station A until the truck departs.',
+      confirmText: 'Dispatch',
+      tone: 'primary'
+    });
+    toast[ok ? 'success' : 'info'](ok ? 'Confirmed' : 'Cancelled');
+  });
+
+  const tabs = document.querySelectorAll('[data-kit-tab]');
+  const rows = document.querySelectorAll('[data-kit-group]');
+  tabs.forEach((tab) => {
+    tab.addEventListener('click', () => {
+      tabs.forEach((t) => t.classList.remove('mc-tab-active'));
+      tab.classList.add('mc-tab-active');
+      const filter = tab.dataset.kitTab;
+      rows.forEach((r) => {
+        r.hidden = filter !== 'all' && r.dataset.kitGroup !== filter;
+      });
+    });
+  });
+
+  const pill = document.getElementById('kit-poll-pill');
+  const pillText = pill?.querySelector('[data-live-text]');
+  const out = document.getElementById('kit-poll-out');
+  let count = 0;
+
+  const healthPoller = createPoller(() => api.get('/health'), 2000, {
+    onData: (data) => {
+      count += 1;
+      pill?.classList.remove('mc-live-pill-offline');
+      if (pillText) pillText.textContent = `Live · Updated ${formatTime(data.time)}`;
+      if (out) out.textContent = `Poll #${count}: status=${data.status}, db=${data.db}, simRunning=${data.simRunning}`;
+    },
+    onError: (err) => {
+      pill?.classList.add('mc-live-pill-offline');
+      if (pillText) pillText.textContent = 'Offline · retrying';
+      if (out) out.textContent = err.message || 'Poll failed';
+    }
+  });
+  healthPoller.start();
 </script>
 }

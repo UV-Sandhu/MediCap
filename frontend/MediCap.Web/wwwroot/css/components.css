@@ -517,3 +517,237 @@ a.mc-alert-card:hover {
     transform: translateY(0);
   }
 }
+
+/* Tables */
+.mc-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.mc-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+.mc-table thead th {
+  text-align: left;
+  font-size: var(--text-table-header);
+  font-weight: 500;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--color-border);
+  white-space: nowrap;
+}
+
+.mc-table tbody td {
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text);
+  vertical-align: middle;
+}
+
+.mc-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.mc-table tbody tr.mc-row-clickable {
+  cursor: pointer;
+  transition: background-color 110ms ease;
+}
+
+.mc-table tbody tr.mc-row-clickable:hover {
+  background-color: var(--color-surface-muted);
+}
+
+.mc-table tbody tr.mc-row-muted td {
+  background-color: #F8FAFC;
+  color: var(--color-text-muted);
+}
+
+/* Forms */
+.mc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mc-field label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text);
+}
+
+.mc-field-hint {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.mc-field-error {
+  font-size: 12px;
+  color: var(--color-danger);
+}
+
+.mc-input,
+.mc-select {
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--text-body);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.mc-input::placeholder {
+  color: var(--color-text-faint);
+}
+
+.mc-input:focus,
+.mc-select:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.14);
+}
+
+.mc-input.mc-invalid,
+.mc-select.mc-invalid {
+  border-color: var(--color-danger);
+}
+
+.mc-input.mc-invalid:focus,
+.mc-select.mc-invalid:focus {
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.14);
+}
+
+/* Tabs */
+.mc-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-bottom: 1px solid var(--color-border);
+  width: 100%;
+}
+
+.mc-tab {
+  position: relative;
+  border: none;
+  background: transparent;
+  padding: 10px 14px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition: color 120ms ease;
+}
+
+.mc-tab:hover {
+  color: var(--color-text);
+}
+
+.mc-tab.mc-tab-active {
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.mc-tab.mc-tab-active::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background-color: var(--color-primary);
+}
+
+/* Modal & Drawer */
+.mc-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(15, 23, 42, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 80;
+}
+
+.mc-modal-backdrop[hidden] {
+  display: none;
+}
+
+.mc-modal {
+  width: 100%;
+  max-width: 480px;
+  background-color: var(--color-surface);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-modal);
+  overflow: hidden;
+}
+
+.mc-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.mc-modal-body {
+  padding: 20px;
+}
+
+.mc-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--color-border);
+  background-color: var(--color-surface-muted);
+}
+
+.mc-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(15, 23, 42, 0.35);
+  display: flex;
+  justify-content: flex-end;
+  z-index: 80;
+}
+
+.mc-drawer-backdrop[hidden] {
+  display: none;
+}
+
+.mc-drawer {
+  width: 100%;
+  max-width: 480px;
+  height: 100%;
+  background-color: var(--color-surface);
+  box-shadow: var(--shadow-modal);
+  display: flex;
+  flex-direction: column;
+  animation: mc-drawer-in 200ms ease;
+}
+
+.mc-drawer-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px;
+}
+
+@keyframes mc-drawer-in {
+  from {
+    transform: translateX(32px);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
