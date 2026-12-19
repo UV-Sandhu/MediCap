@@ -64,7 +64,7 @@ Git: agents commit and push only to their own track branch, after the human appr
 | 7 | FA7 | UI kit part 1: feedback and display | Done | Built components.css, LabelHelper/labels.js, toast.js, all 8 UI partials (StatCard, StatusPill, DirectionTag, CountPill, LivePill, AlertCard, EmptyState, ErrorState), KitController, and /kit showcase page. |
 | 8 | FA8 | UI kit part 2: data and forms, formatters, polling | Done | Added FormatHelper/format.js, polling.js (createPoller), modal.js (modal/drawer/confirmDialog), extended components.css (table, forms, tabs, modal, drawer), switched layout.js alert poll to createPoller, and extended /kit with interactive demos + 2s /api-proxy/health poller. |
 | - | CHECKPOINT | Foundation, login and layout done (mock mode). Human: open /kit and the login page, compare with the screenshots, merge. | Waiting | |
-| 9 | FB1 | Dashboard | Not started | |
+| 9 | FB1 | Dashboard | Done | Built DashboardController (SSR first paint), DashboardDtos, TransferFixtures (30 inv rows, 18 min settings, 6 transfers, 7 stops), AlertFixtures (7 alerts), DashboardHandlers (/dashboard/summary & /alerts/count computed from Contract formulas), Dashboard view, dashboard.css, and dashboard.js (5s createPoller, non-destructive offline state). Verified in Mock Mode (real backend check deferred per urgent demo override). |
 | - | CHECKPOINT | Dashboard done. Human: compare with the dashboard screenshot, then check it against the real backend when Track 1 has merged BE14. | Waiting | |
 | 10 | FB2 | Inventory page (stock tab) | Not started | |
 | 11 | FB3 | Medicine catalogue (admin tab) | Not started | |

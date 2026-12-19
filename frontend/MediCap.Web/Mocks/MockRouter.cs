@@ -89,6 +89,7 @@ public sealed class MockRouter
         HealthHandlers.Register(this);
         AuthHandlers.Register(this);
         StationHandlers.Register(this);
+        DashboardHandlers.Register(this);
     }
 
     public void Add(string method, string regexPattern, Func<MockRequest, Task<MockResult>> handler)
