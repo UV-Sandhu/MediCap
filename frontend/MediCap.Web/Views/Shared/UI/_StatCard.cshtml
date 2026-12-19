@@ -1,0 +1,9 @@
+@model StatCardViewModel
+<div class="mc-stat-card">
+    <div class="mc-stat-label">@Model.Label</div>
+    <div class="mc-stat-value @(Model.Warn ? "mc-stat-value-warn" : "")" id="@Model.ValueId">@Model.Value</div>
+    @if (!string.IsNullOrWhiteSpace(Model.Hint) || Model.HintId is not null)
+    {
+        <div class="mc-stat-hint" id="@Model.HintId">@Model.Hint</div>
+    }
+</div>

@@ -1,0 +1,7 @@
+@model DirectionTagViewModel
+@{
+    var isOutbound = string.Equals(Model.Direction, "Outbound", StringComparison.OrdinalIgnoreCase);
+    var cls = isOutbound ? "mc-direction-outbound" : "mc-direction-inbound";
+    var arrow = isOutbound ? "↑" : "↓";
+}
+<span class="mc-direction @cls">@arrow @Model.Direction</span>

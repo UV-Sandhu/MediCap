@@ -1,0 +1,114 @@
+@model MediCap.Web.Models.ViewModels.LoginViewModel
+@{
+    Layout = null;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sign in · MediCap</title>
+    <link rel="stylesheet" href="~/lib/inter/inter.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/tokens.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/global.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/pages/login.css" asp-append-version="true" />
+</head>
+<body class="mc-login-body">
+    <div class="mc-login-shell">
+        <aside class="mc-login-brand" aria-label="MediCap Overview">
+            <div class="mc-login-logo">
+                <span class="mc-login-logo-tile" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
+                        <path d="M12 5v14M5 12h14" />
+                    </svg>
+                </span>
+                <span class="mc-login-logo-name">MediCap</span>
+            </div>
+
+            <div class="mc-login-hero">
+                <h1>Cold-chain logistics, under control.</h1>
+                <p>Track inventory, transfers and live temperature telemetry across your stations.</p>
+            </div>
+
+            <div class="mc-login-meta">
+                <div class="mc-login-chips">
+                    <span class="mc-login-chip">Ambient</span>
+                    <span class="mc-login-chip">Refrigerated</span>
+                    <span class="mc-login-chip">Ultra-Cold</span>
+                </div>
+                <p class="mc-login-notice">Internal system · Authorized personnel only</p>
+            </div>
+        </aside>
+
+        <main class="mc-login-main">
+            <div class="mc-login-card-wrap">
+                <div class="mc-login-card">
+                    <h2 class="mc-login-title">Sign in</h2>
+                    <p class="mc-login-subtitle">Use your assigned credentials to access the system.</p>
+
+                    <form id="mc-login-form" method="post" action="/login" novalidate>
+                        @Html.AntiForgeryToken()
+                        @if (!string.IsNullOrWhiteSpace(Model.ReturnUrl))
+                        {
+                            <input type="hidden" name="ReturnUrl" value="@Model.ReturnUrl" />
+                        }
+
+                        <div class="mc-login-field">
+                            <label for="Identifier">Username or Email</label>
+                            <input
+                                id="Identifier"
+                                name="Identifier"
+                                type="text"
+                                class="mc-login-input"
+                                value="@Model.Identifier"
+                                placeholder="name@medicap.local"
+                                autocomplete="username"
+                                autofocus
+                                required />
+                        </div>
+
+                        <div class="mc-login-field">
+                            <label for="Password">Password</label>
+                            <div class="mc-login-password-wrap">
+                                <input
+                                    id="Password"
+                                    name="Password"
+                                    type="password"
+                                    class="mc-login-input mc-login-input-password"
+                                    placeholder="Enter your password"
+                                    autocomplete="current-password"
+                                    required />
+                                <button
+                                    type="button"
+                                    id="mc-toggle-password"
+                                    class="mc-login-show-btn"
+                                    aria-label="Show password"
+                                    aria-pressed="false">Show</button>
+                            </div>
+                        </div>
+
+                        <div
+                            id="mc-login-error"
+                            class="mc-login-error"
+                            role="alert"
+                            @(string.IsNullOrEmpty(Model.ErrorMessage) ? "hidden" : null)>@Model.ErrorMessage</div>
+
+                        <button id="mc-login-submit" type="submit" class="mc-login-submit">Sign in</button>
+                    </form>
+
+                    <p class="mc-login-help">
+                        Need an account?
+                        <a href="mailto:admin@medicap.local">Contact Administrator for Access</a>
+                    </p>
+                </div>
+
+                <p class="mc-login-footnote">
+                    After sign-in: Admins go to the Master Control view · Operators go to their assigned station dashboard.
+                </p>
+            </div>
+        </main>
+    </div>
+
+    <script type="module" src="~/js/pages/login.js" asp-append-version="true"></script>
+</body>
+</html>

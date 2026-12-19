@@ -1,0 +1,178 @@
+@model DashboardViewModel
+@{
+    ViewData["Title"] = "Dashboard";
+    var summary = Model.Summary;
+    var showDirection = summary?.ActiveTransfers.Any(t => !string.IsNullOrWhiteSpace(t.Direction)) ?? false;
+    var subtitle = summary is not null
+        ? (Model.IsAdmin ? $"Master control view · {summary.Scope.Label}" : $"Station view · {summary.Scope.Label}")
+        : (Model.IsAdmin ? "Master control view" : "Station view");
+    var updatedText = summary is not null
+        ? $"Live · Updated {FormatHelper.FormatTime(summary.GeneratedAt)}"
+        : "Connecting...";
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/dashboard.css" asp-append-version="true" />
+}
+
+<header class="mc-page-header">
+    <div class="mc-page-header-left">
+        <h1>Dashboard</h1>
+        <p class="mc-page-subtitle" id="dash-subtitle">@subtitle</p>
+    </div>
+    <div class="mc-page-header-right">
+        <partial name="UI/_LivePill" model='new LivePillViewModel(summary is not null, updatedText, "dash-live-pill")' />
+    </div>
+</header>
+
+@if (summary is null)
+{
+    <partial name="UI/_ErrorState" model='new ErrorStateViewModel("Could not load dashboard", Model.ErrorMessage ?? "The server did not return a dashboard summary.", RetryHref: "/dashboard")' />
+}
+else
+{
+    <section class="mc-dash-section" aria-label="Quick Actions">
+        <div class="mc-dash-section-head">
+            <h2>Quick Actions</h2>
+        </div>
+        <div class="mc-dash-actions">
+            <a href="/transfers/new" class="mc-quick-card mc-quick-card-primary">
+                <span class="mc-quick-icon">@IconHelper.Svg("plus", 20)</span>
+                <span class="mc-quick-copy">
+                    <span class="mc-quick-title">New Transfer Request</span>
+                    <span class="mc-quick-sub">Start an inbound or outbound shipment</span>
+                </span>
+                <span class="mc-quick-arrow">@IconHelper.Svg("arrowRight", 18)</span>
+            </a>
+
+            <a href="/simulation" class="mc-quick-card mc-quick-card-secondary">
+                <span class="mc-quick-icon">@IconHelper.Svg("play", 18)</span>
+                <span class="mc-quick-copy">
+                    <span class="mc-quick-title">Open Simulation Panel</span>
+                    <span class="mc-quick-sub">Test temperature and route scenarios</span>
+                </span>
+                <span class="mc-quick-arrow">@IconHelper.Svg("arrowRight", 18)</span>
+            </a>
+        </div>
+    </section>
+
+    <section class="mc-dash-section" aria-label="Inventory Summary">
+        <div class="mc-dash-section-head">
+            <h2>Inventory</h2>
+            <a href="/inventory" class="mc-dash-link">View full inventory →</a>
+        </div>
+        <div class="mc-dash-stats">
+            <partial name="UI/_StatCard" model='new StatCardViewModel(
+                "Medicine types",
+                FormatHelper.FormatNumber(summary.MedicineTypes),
+                Model.IsAdmin ? "Across all stations" : $"At {LabelHelper.ShortStation(summary.Scope.Label)}",
+                Warn: false,
+                ValueId: "dash-stat-types")' />
+            <partial name="UI/_StatCard" model='new StatCardViewModel(
+                "Units available",
+                FormatHelper.FormatNumber(summary.UnitsAvailable),
+                "Total stock on hand",
+                Warn: false,
+                ValueId: "dash-stat-units")' />
+            <partial name="UI/_StatCard" model='new StatCardViewModel(
+                "Low stock items",
+                FormatHelper.FormatNumber(summary.LowStockItems),
+                "Below minimum level",
+                Warn: summary.LowStockItems > 0,
+                ValueId: "dash-stat-low")' />
+            <partial name="UI/_StatCard" model='new StatCardViewModel(
+                "Near-expiry batches",
+                FormatHelper.FormatNumber(summary.NearExpiryBatches),
+                $"Expiring within {summary.NearExpiryDays} days",
+                Warn: summary.NearExpiryBatches > 0,
+                ValueId: "dash-stat-expiry",
+                HintId: "dash-stat-expiry-hint")' />
+        </div>
+    </section>
+
+    <div class="mc-dash-grid">
+        <section class="mc-card mc-dash-transfers-card" aria-label="Active Transfers">
+            <div class="mc-card-header">
+                <h2 class="mc-card-title">Active Transfers</h2>
+                <partial name="UI/_CountPill" model='new CountPillViewModel($"{summary.ActiveTransferCount} active", "neutral", "dash-transfers-count")' />
+            </div>
+
+            <div id="dash-transfers-body">
+                @if (summary.ActiveTransfers.Count == 0)
+                {
+                    <div style="padding: 0 20px 20px;">
+                        <partial name="UI/_EmptyState" model='new EmptyStateViewModel("No active transfers", "New transfer requests will appear here.", "truck")' />
+                    </div>
+                }
+                else
+                {
+                    <div class="mc-table-wrap">
+                        <table class="mc-table" id="dash-transfers-table">
+                            <thead>
+                                <tr>
+                                    <th>ID</th>
+                                    <th>Route</th>
+                                    <th id="dash-th-direction" hidden="@(!showDirection)">Direction</th>
+                                    <th>Status</th>
+                                    <th>ETA</th>
+                                </tr>
+                            </thead>
+                            <tbody id="dash-transfers-tbody">
+                                @foreach (var tr in summary.ActiveTransfers)
+                                {
+                                    var src = LabelHelper.ShortStation(tr.SourceStationName);
+                                    var dst = LabelHelper.ShortStation(tr.DestinationStationName);
+                                    <tr class="mc-row-clickable" data-href="/transfers/@tr.TransferId" tabindex="0">
+                                        <td><strong>@tr.Code</strong></td>
+                                        <td>@src → @dst</td>
+                                        <td data-col="direction" hidden="@(!showDirection)">
+                                            @if (!string.IsNullOrWhiteSpace(tr.Direction))
+                                            {
+                                                <partial name="UI/_DirectionTag" model='new DirectionTagViewModel(tr.Direction)' />
+                                            }
+                                        </td>
+                                        <td><partial name="UI/_StatusPill" model='new StatusPillViewModel(tr.Status)' /></td>
+                                        <td class="mc-muted">@FormatHelper.FormatEta(tr.EtaAt)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </section>
+
+        <section class="mc-card mc-dash-alerts-card" aria-label="Critical Alerts">
+            <div class="mc-card-header">
+                <h2 class="mc-card-title">Critical Alerts</h2>
+                <partial name="UI/_CountPill" model='new CountPillViewModel($"{summary.OpenAlertCount} open", "danger", "dash-alerts-count")' />
+            </div>
+
+            <div class="mc-dash-alerts-list" id="dash-alerts-list">
+                @if (summary.CriticalAlerts.Count == 0)
+                {
+                    <partial name="UI/_EmptyState" model='new EmptyStateViewModel("Nothing needs attention", "All alerts have been acknowledged.", "check")' />
+                }
+                else
+                {
+                    @foreach (var alert in summary.CriticalAlerts)
+                    {
+                        <partial name="UI/_AlertCard" model='new AlertCardViewModel(
+                            alert.AlertType,
+                            alert.Severity,
+                            alert.Message,
+                            FormatHelper.FormatRelative(alert.CreatedAt),
+                            "/alerts")' />
+                    }
+                }
+            </div>
+        </section>
+    </div>
+}
+
+@section Scripts {
+    <script>
+        window.__mcIsAdmin = @(Model.IsAdmin ? "true" : "false");
+    </script>
+    <script type="module" src="~/js/pages/dashboard.js" asp-append-version="true"></script>
+}

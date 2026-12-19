@@ -1,0 +1,6 @@
+@model StatusPillViewModel
+@{
+    var slug = (Model.Status ?? string.Empty).Replace(" ", string.Empty).Replace("-", string.Empty).ToLowerInvariant();
+    var text = Model.Status == "NearExpiry" ? "Near expiry" : Model.Status;
+}
+<span class="mc-pill mc-pill-@slug">@text</span>

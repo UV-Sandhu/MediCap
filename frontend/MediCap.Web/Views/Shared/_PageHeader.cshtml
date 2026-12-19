@@ -1,0 +1,16 @@
+@model MediCap.Web.Models.ViewModels.PageHeaderViewModel
+<header class="mc-page-header">
+    <div class="mc-page-header-left">
+        <h1>@Model.Title</h1>
+        @if (!string.IsNullOrWhiteSpace(Model.Subtitle))
+        {
+            <p class="mc-page-subtitle" id="@Model.SubtitleId">@Model.Subtitle</p>
+        }
+    </div>
+    @if (Model.RightContent is not null)
+    {
+        <div class="mc-page-header-right">
+            @Model.RightContent
+        </div>
+    }
+</header>

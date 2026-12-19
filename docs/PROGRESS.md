@@ -17,7 +17,7 @@ Git: agents commit and push only to their own track branch, after the human appr
 | 6 | DB6 | Verify every table's row count | Done | Verified all 16 table row counts match expected seed values. |
 | 7 | DB7 | Business-rule queries and constraint tests | Done | Business rules 1-5 validated. CHECK constraints and FK delete restrictions verified. |
 | 8 | DB8 | Reset, refresh dates and back up | Done | Full reset procedure tested and verified. DB6 row counts and Rule 2 verified. |
-| 9 | BE1 | Project init and configuration | Done | Initialized backend package.json, installed dependencies, configured env.js and .env.example. |
+| 9 | BE1 | Project init and configuration | Done | Initialized backend package.json, installed dependencies, configured env.js and .env.example. Update CORS_ORIGIN to http://localhost:5000 for ASP.NET Core frontend. |
 | 10 | BE2 | Database pool, app skeleton, health | Done | Created db pool, app skeleton, server.js, health endpoint. Verified db up and db down responses. |
 | 11 | BE3 | Errors, validation and helpers | Done | AppError, toCamel, asyncHandler, respond, validate, notFound, and errorHandler created. 404 test and test/utils.test.js passing. |
 | - | CHECKPOINT | Foundation done: database verified and loaded (DB1 to DB8) and backend skeleton (BE1 to BE3). Human: run npm test in backend/, merge it into master, push, and tell the other two to merge master into their branches. After this, every track can start. | Waiting | |
@@ -51,20 +51,20 @@ Git: agents commit and push only to their own track branch, after the human appr
 | 19 | BE21 | Reports (JSON and CSV) | Not started | |
 | - | CHECKPOINT | Reports done. Track 1 complete. Human: merge, then run Q1 and Q2 from the QA pack. | Waiting | |
 
-## Track 2: Frontend  (pack: frontend.md)
+## Track 2: Frontend — ASP.NET Core MVC (.NET 8)  (pack: frontend.md)
 
 | # | Phase | Title | Status | Notes |
 |---|---|---|---|---|
-| 1 | FA1 | Vite project setup | Not started | |
-| 2 | FA2 | Design tokens and global styles | Not started | |
-| 3 | FA3 | API client and mock mode | Not started | |
-| 4 | FA4 | Auth context and protected routes | Not started | |
-| 5 | FA5 | Login page | Not started | |
-| 6 | FA6 | App layout and sidebar | Not started | |
-| 7 | FA7 | UI kit part 1: feedback and display | Not started | |
-| 8 | FA8 | UI kit part 2: data and forms, formatters, polling | Not started | |
+| 1 | FA1 | ASP.NET Core MVC project setup | Done | .NET 8 MVC app created in frontend/MediCap.Web on http://localhost:5000 with MediCapOptions (UseMocks: true in Development), Inter 400-700 and Leaflet 1.9.4 vendored locally under wwwroot/lib/. Build 0W/0E. |
+| 2 | FA2 | Design tokens and global styles | Done | Added tokens.css (all palette, status, stock, alert, spacing, radii, typography, shadow tokens) and global.css reset/helpers. Removed unused template CSS/validation partials. Linked Inter + tokens + global in _Layout.cshtml. |
+| 3 | FA3 | Typed API client, API proxy and mock mode | Done | Added IMediCapApiClient, MediCapApiClient (UseMocks switch + HTTP Bearer forwarding), ApiException, ApiProxyController (/api-proxy/{**path}), MockStore, MockRouter, Auth/Station/Health fixtures & handlers, and wwwroot/js/api.js. Build 0W/0E. |
+| 4 | FA4 | Cookie authentication and role-protected routes | Done | Configured medicap_auth HttpOnly cookie auth (8h, LoginPath=/login, AccessDeniedPath=/dashboard), AccountController (/login, /logout, /), role-guarded controllers (/users Admin-only), placeholder views, and 404 handling (excluding /api-proxy). Build 0W/0E. |
+| 5 | FA5 | Login page | Done | Built standalone two-column login page matching reference design (login.png): MediCap brand panel, chips, centered card, antiforgery POST, Show/Hide toggle, client/server errors, Signing in... disable state, responsive <900px. |
+| 6 | FA6 | App layout and sidebar | Done | Built IconHelper (26 inline SVGs), _Sidebar (205px, MediCap brand, alert badge, Admin-only User Management, user card, POST logout), _PageHeader, _Layout shell, layout.css (responsive drawer <900px), and layout.js (10s /alerts/count poll + drawer). |
+| 7 | FA7 | UI kit part 1: feedback and display | Done | Built components.css, LabelHelper/labels.js, toast.js, all 8 UI partials (StatCard, StatusPill, DirectionTag, CountPill, LivePill, AlertCard, EmptyState, ErrorState), KitController, and /kit showcase page. |
+| 8 | FA8 | UI kit part 2: data and forms, formatters, polling | Done | Added FormatHelper/format.js, polling.js (createPoller), modal.js (modal/drawer/confirmDialog), extended components.css (table, forms, tabs, modal, drawer), switched layout.js alert poll to createPoller, and extended /kit with interactive demos + 2s /api-proxy/health poller. |
 | - | CHECKPOINT | Foundation, login and layout done (mock mode). Human: open /kit and the login page, compare with the screenshots, merge. | Waiting | |
-| 9 | FB1 | Dashboard | Not started | |
+| 9 | FB1 | Dashboard | Done | Built DashboardController (SSR first paint), DashboardDtos, TransferFixtures (30 inv rows, 18 min settings, 6 transfers, 7 stops), AlertFixtures (7 alerts), DashboardHandlers (/dashboard/summary & /alerts/count computed from Contract formulas), Dashboard view, dashboard.css, and dashboard.js (5s createPoller, non-destructive offline state). Verified in Mock Mode (real backend check deferred per urgent demo override). |
 | - | CHECKPOINT | Dashboard done. Human: compare with the dashboard screenshot, then check it against the real backend when Track 1 has merged BE14. | Waiting | |
 | 10 | FB2 | Inventory page (stock tab) | Not started | |
 | 11 | FB3 | Medicine catalogue (admin tab) | Not started | |
