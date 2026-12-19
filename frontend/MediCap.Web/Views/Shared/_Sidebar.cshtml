@@ -6,14 +6,7 @@
     var fullName = User.Identity?.Name ?? "User";
     var role = User.FindFirst(ClaimTypes.Role)?.Value ?? "Operator";
     var stationName = User.FindFirst("station_name")?.Value ?? string.Empty;
-    var shortStation = stationName.Contains(" - ")
-        ? stationName.Split(" - ")[0].Trim()
-        : stationName.Contains('-')
-            ? stationName.Split('-')[0].Trim()
-            : stationName;
-    var roleLine = role.Equals("Admin", StringComparison.OrdinalIgnoreCase)
-        ? "Master Control"
-        : string.IsNullOrWhiteSpace(shortStation) ? "Operator" : $"{shortStation} Operator";
+    var roleLine = LabelHelper.RoleLabel(role, stationName);
     var initial = string.IsNullOrWhiteSpace(fullName) ? "U" : fullName[..1].ToUpperInvariant();
 }
 

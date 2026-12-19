@@ -1,0 +1,27 @@
+@model AlertCardViewModel
+@{
+    var tone = Model.AlertType == "Near_Expiry" && !string.Equals(Model.Severity, "Critical", StringComparison.OrdinalIgnoreCase)
+        ? "nearexpiry"
+        : (Model.Severity ?? "info").ToLowerInvariant();
+    var title = LabelHelper.AlertTitle(Model.AlertType);
+}
+@if (!string.IsNullOrWhiteSpace(Model.Href))
+{
+    <a href="@Model.Href" class="mc-alert-card mc-alert-@tone">
+        <div class="mc-alert-top">
+            <span class="mc-alert-title">@title</span>
+            <span class="mc-alert-time">@Model.TimeLabel</span>
+        </div>
+        <div class="mc-alert-msg">@Model.Message</div>
+    </a>
+}
+else
+{
+    <div class="mc-alert-card mc-alert-@tone">
+        <div class="mc-alert-top">
+            <span class="mc-alert-title">@title</span>
+            <span class="mc-alert-time">@Model.TimeLabel</span>
+        </div>
+        <div class="mc-alert-msg">@Model.Message</div>
+    </div>
+}

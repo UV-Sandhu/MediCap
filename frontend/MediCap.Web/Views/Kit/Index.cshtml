@@ -1,0 +1,90 @@
+@{
+    ViewData["Title"] = "UI Kit";
+}
+
+<partial name="_PageHeader" model='new PageHeaderViewModel { Title = "UI Kit", Subtitle = "Reusable MediCap display and feedback components." }' />
+
+<div class="mc-stack" style="gap: 20px;">
+    <section class="mc-card mc-card-pad">
+        <h2 style="margin-bottom: 14px;">Buttons</h2>
+        <div class="mc-row" style="flex-wrap: wrap;">
+            <button type="button" class="mc-btn mc-btn-primary mc-btn-md">@IconHelper.Svg("plus", 16) Primary</button>
+            <button type="button" class="mc-btn mc-btn-secondary mc-btn-md">Secondary</button>
+            <button type="button" class="mc-btn mc-btn-ghost mc-btn-md">Ghost</button>
+            <button type="button" class="mc-btn mc-btn-danger mc-btn-md">@IconHelper.Svg("trash", 15) Danger</button>
+            <button type="button" class="mc-btn mc-btn-primary mc-btn-sm">Small</button>
+            <button type="button" class="mc-btn mc-btn-primary mc-btn-md mc-btn-loading" disabled><span class="mc-spinner"></span> Saving...</button>
+        </div>
+    </section>
+
+    <section class="mc-card mc-card-pad">
+        <h2 style="margin-bottom: 14px;">Stat Cards</h2>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px;">
+            <partial name="UI/_StatCard" model='new StatCardViewModel("Medicine types", "10", "Across all stations")' />
+            <partial name="UI/_StatCard" model='new StatCardViewModel("Units available", "2,557", "Total usable stock")' />
+            <partial name="UI/_StatCard" model='new StatCardViewModel("Low stock items", "3", "Below minimum level", Warn: true)' />
+            <partial name="UI/_StatCard" model='new StatCardViewModel("Near-expiry batches", "1", "Expiring within 30 days", Warn: true)' />
+        </div>
+    </section>
+
+    <section class="mc-card mc-card-pad">
+        <h2 style="margin-bottom: 14px;">Status, Direction, Count &amp; Live Pills</h2>
+        <div class="mc-row" style="flex-wrap: wrap; margin-bottom: 14px;">
+            <partial name="UI/_StatusPill" model='new StatusPillViewModel("Requested")' />
+            <partial name="UI/_StatusPill" model='new StatusPillViewModel("Approved")' />
+            <partial name="UI/_StatusPill" model='new StatusPillViewModel("Dispatched")' />
+            <partial name="UI/_StatusPill" model='new StatusPillViewModel("In Transit")' />
+            <partial name="UI/_StatusPill" model='new StatusPillViewModel("Received")' />
+            <partial name="UI/_StatusPill" model='new StatusPillViewModel("Cancelled")' />
+        </div>
+        <div class="mc-row" style="flex-wrap: wrap; margin-bottom: 14px;">
+            <partial name="UI/_StatusPill" model='new StatusPillViewModel("OK")' />
+            <partial name="UI/_StatusPill" model='new StatusPillViewModel("Low")' />
+            <partial name="UI/_StatusPill" model='new StatusPillViewModel("NearExpiry")' />
+            <partial name="UI/_StatusPill" model='new StatusPillViewModel("Expired")' />
+            <partial name="UI/_StatusPill" model='new StatusPillViewModel("Quarantined")' />
+            <partial name="UI/_StatusPill" model='new StatusPillViewModel("Damaged")' />
+        </div>
+        <div class="mc-row" style="flex-wrap: wrap;">
+            <partial name="UI/_DirectionTag" model='new DirectionTagViewModel("Outbound")' />
+            <partial name="UI/_DirectionTag" model='new DirectionTagViewModel("Inbound")' />
+            <partial name="UI/_CountPill" model='new CountPillViewModel("4 active")' />
+            <partial name="UI/_CountPill" model='new CountPillViewModel("7 open", "danger")' />
+            <partial name="UI/_CountPill" model='new CountPillViewModel("30 rows", "teal")' />
+            <partial name="UI/_LivePill" model='new LivePillViewModel(true, "Live · Updated 10:25 AM")' />
+            <partial name="UI/_LivePill" model='new LivePillViewModel(false, "Offline · retrying")' />
+        </div>
+    </section>
+
+    <section class="mc-card mc-card-pad">
+        <h2 style="margin-bottom: 14px;">Alert Cards</h2>
+        <div class="mc-stack" style="max-width: 520px;">
+            <partial name="UI/_AlertCard" model='new AlertCardViewModel("Temperature_Deviation", "Critical", "Shipment 1 ambient reading 31.2 °C is above refrigerated range (2.0–8.0 °C).", "2 min ago")' />
+            <partial name="UI/_AlertCard" model='new AlertCardViewModel("Low_Stock", "Warning", "Oxytocin Injection at Station B: 12 units, minimum is 20.", "18 min ago")' />
+            <partial name="UI/_AlertCard" model='new AlertCardViewModel("Near_Expiry", "Warning", "Insulin Glargine batch INS-2512 at Station B expires in 21 days.", "1 hr ago")' />
+            <partial name="UI/_AlertCard" model='new AlertCardViewModel("Pending_Transfer", "Info", "Transfer TR-1004 (Station A to Station E) is waiting for approval.", "3 hr ago")' />
+        </div>
+    </section>
+
+    <section class="mc-card mc-card-pad">
+        <h2 style="margin-bottom: 14px;">Toasts &amp; States</h2>
+        <div class="mc-row" style="flex-wrap: wrap; margin-bottom: 16px;">
+            <button type="button" class="mc-btn mc-btn-primary mc-btn-sm" id="kit-toast-ok">Success toast</button>
+            <button type="button" class="mc-btn mc-btn-danger mc-btn-sm" id="kit-toast-err">Error toast</button>
+            <button type="button" class="mc-btn mc-btn-secondary mc-btn-sm" id="kit-toast-info">Info toast</button>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px;">
+            <partial name="UI/_EmptyState" model='new EmptyStateViewModel("Nothing needs attention", "All station and shipment alerts have been acknowledged.", "check")' />
+            <partial name="UI/_ErrorState" model='new ErrorStateViewModel("Unable to load data", "The API did not respond in time. Please try again.", RetryHref: "/kit")' />
+        </div>
+    </section>
+</div>
+
+@section Scripts {
+<script type="module">
+  import { toast } from '/js/toast.js';
+  document.getElementById('kit-toast-ok')?.addEventListener('click', () => toast.success('Transfer request submitted'));
+  document.getElementById('kit-toast-err')?.addEventListener('click', () => toast.error('Insufficient stock for INS-2606'));
+  document.getElementById('kit-toast-info')?.addEventListener('click', () => toast.info('Polling paused while tab is hidden'));
+</script>
+}

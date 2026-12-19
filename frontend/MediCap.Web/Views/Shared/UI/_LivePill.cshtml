@@ -1,0 +1,5 @@
+@model LivePillViewModel
+<span class="mc-live-pill @(Model.IsLive ? "" : "mc-live-pill-offline")" id="@Model.Id">
+    <span class="mc-live-dot" aria-hidden="true"></span>
+    <span data-live-text>@Model.Text</span>
+</span>

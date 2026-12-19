@@ -4,7 +4,7 @@
         <h1>@Model.Title</h1>
         @if (!string.IsNullOrWhiteSpace(Model.Subtitle))
         {
-            <p class="mc-page-subtitle" @(string.IsNullOrWhiteSpace(Model.SubtitleId) ? null : $"id={Model.SubtitleId}")>@Model.Subtitle</p>
+            <p class="mc-page-subtitle" id="@Model.SubtitleId">@Model.Subtitle</p>
         }
     </div>
     @if (Model.RightContent is not null)

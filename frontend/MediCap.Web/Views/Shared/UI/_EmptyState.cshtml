@@ -1,0 +1,9 @@
+@model EmptyStateViewModel
+<div class="mc-empty">
+    <div class="mc-empty-icon">@IconHelper.Svg(Model.Icon, 28)</div>
+    <h3>@Model.Title</h3>
+    @if (!string.IsNullOrWhiteSpace(Model.Message))
+    {
+        <p>@Model.Message</p>
+    }
+</div>

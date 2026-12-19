@@ -1,0 +1,10 @@
+@model CountPillViewModel
+@{
+    var toneCls = Model.Tone switch
+    {
+        "danger" => "mc-count-danger",
+        "teal" => "mc-count-teal",
+        _ => "mc-count-neutral"
+    };
+}
+<span class="mc-count-pill @toneCls" id="@Model.Id">@Model.Label</span>

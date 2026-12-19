@@ -1,0 +1,14 @@
+@model ErrorStateViewModel
+<div class="mc-error" role="alert">
+    <div class="mc-error-icon">@IconHelper.Svg("alert", 26)</div>
+    <h3>@Model.Title</h3>
+    <p>@Model.Message</p>
+    @if (!string.IsNullOrWhiteSpace(Model.RetryHref))
+    {
+        <a href="@Model.RetryHref" class="mc-btn mc-btn-secondary mc-btn-sm" style="margin-top: 6px;">@IconHelper.Svg("refresh", 14) Try again</a>
+    }
+    else if (!string.IsNullOrWhiteSpace(Model.RetryId))
+    {
+        <button type="button" id="@Model.RetryId" class="mc-btn mc-btn-secondary mc-btn-sm" style="margin-top: 6px;">@IconHelper.Svg("refresh", 14) Try again</button>
+    }
+</div>
