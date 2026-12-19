@@ -56,7 +56,7 @@ Git: agents commit and push only to their own track branch, after the human appr
 | # | Phase | Title | Status | Notes |
 |---|---|---|---|---|
 | 1 | FA1 | ASP.NET Core MVC project setup | Done | .NET 8 MVC app created in frontend/MediCap.Web on http://localhost:5000 with MediCapOptions (UseMocks: true in Development), Inter 400-700 and Leaflet 1.9.4 vendored locally under wwwroot/lib/. Build 0W/0E. |
-| 2 | FA2 | Design tokens and global styles | Not started | |
+| 2 | FA2 | Design tokens and global styles | Done | Added tokens.css (all palette, status, stock, alert, spacing, radii, typography, shadow tokens) and global.css reset/helpers. Removed unused template CSS/validation partials. Linked Inter + tokens + global in _Layout.cshtml. |
 | 3 | FA3 | Typed API client, API proxy and mock mode | Not started | |
 | 4 | FA4 | Cookie authentication and role-protected routes | Not started | |
 | 5 | FA5 | Login page | Not started | |

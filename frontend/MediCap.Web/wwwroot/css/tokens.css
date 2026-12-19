@@ -1,0 +1,113 @@
+:root {
+  /* Brand & surface colours */
+  --color-sidebar: #0B3A4A;
+  --color-sidebar-active: rgba(255, 255, 255, 0.10);
+  --color-sidebar-hover: rgba(255, 255, 255, 0.06);
+  --color-sidebar-text: #D7E6EB;
+  --color-sidebar-muted: #95B8C2;
+  --color-sidebar-chip: #0F4A5C;
+  --color-primary: #0F766E;
+  --color-primary-hover: #0D655E;
+  --color-primary-soft: #CCFBF1;
+  --color-accent: #14B8A6;
+  --color-bg: #F4F7FA;
+  --color-surface: #FFFFFF;
+  --color-surface-muted: #F8FAFC;
+  --color-border: #E2E8F0;
+  --color-border-strong: #CBD5E1;
+
+  /* Text colours */
+  --color-text: #0F172A;
+  --color-text-muted: #64748B;
+  --color-text-faint: #94A3B8;
+
+  /* Semantic & direction colours */
+  --color-warn-number: #C2410C;
+  --color-danger: #DC2626;
+  --color-danger-hover: #B91C1C;
+  --color-danger-soft: #FDECEC;
+  --color-outbound: #7C3AED;
+  --color-inbound: #0E7490;
+
+  /* Live pill */
+  --color-live-bg: #DCFCE7;
+  --color-live-text: #166534;
+  --color-live-dot: #16A34A;
+  --color-offline-bg: #FEF3C7;
+  --color-offline-text: #92400E;
+  --color-offline-dot: #D97706;
+
+  /* Transfer, shipment & stop status pills */
+  --status-requested-bg: #E2E8F0;
+  --status-requested-text: #475569;
+  --status-approved-bg: #DBEAFE;
+  --status-approved-text: #1D4ED8;
+  --status-dispatched-bg: #E0E7FF;
+  --status-dispatched-text: #3730A3;
+  --status-intransit-bg: #CCFBF1;
+  --status-intransit-text: #0F766E;
+  --status-received-bg: #DCFCE7;
+  --status-received-text: #166534;
+  --status-cancelled-bg: #F1F5F9;
+  --status-cancelled-text: #64748B;
+
+  /* Stock status pills */
+  --stock-ok-bg: #DCFCE7;
+  --stock-ok-text: #166534;
+  --stock-low-bg: #FEF3C7;
+  --stock-low-text: #92400E;
+  --stock-nearexpiry-bg: #FDEFE3;
+  --stock-nearexpiry-text: #C2410C;
+  --stock-expired-bg: #FDECEC;
+  --stock-expired-text: #B91C1C;
+  --stock-quarantined-bg: #EDE9FE;
+  --stock-quarantined-text: #5B21B6;
+  --stock-damaged-bg: #FEE2E2;
+  --stock-damaged-text: #991B1B;
+
+  /* Alert cards */
+  --alert-critical-bg: #FDECEC;
+  --alert-critical-bar: #DC2626;
+  --alert-warning-bg: #FEF6DC;
+  --alert-warning-bar: #F59E0B;
+  --alert-nearexpiry-bg: #FDEFE3;
+  --alert-nearexpiry-bar: #EA580C;
+  --alert-info-bg: #E0F2FE;
+  --alert-info-bar: #0284C7;
+
+  /* Spacing scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 28px;
+  --space-8: 32px;
+
+  /* Typography */
+  --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --text-page-title: 28px;
+  --text-section-title: 18px;
+  --text-card-label: 13px;
+  --text-stat-number: 32px;
+  --text-body: 14px;
+  --text-table-header: 12px;
+  --text-small: 12px;
+
+  /* Radii */
+  --radius-card: 12px;
+  --radius-login-card: 14px;
+  --radius-control: 8px;
+  --radius-pill: 999px;
+
+  /* Shadows */
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-card-hover: 0 4px 12px rgba(15, 23, 42, 0.07);
+  --shadow-login: 0 8px 24px rgba(15, 23, 42, 0.08);
+  --shadow-modal: 0 20px 48px rgba(15, 23, 42, 0.18);
+
+  /* Layout */
+  --sidebar-width: 205px;
+  --page-padding: 28px;
+}
