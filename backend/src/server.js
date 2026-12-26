@@ -34,7 +34,7 @@ const server = app.listen(env.PORT, async () => {
 process.on('SIGINT', async () => {
   console.log('Shutting down server...');
   stopAlertScheduler();
-  getSimulation()?.stop();
+  await getSimulation()?.shutdown?.();
   server.close(async () => {
     await pool.end();
     process.exit(0);

@@ -114,7 +114,7 @@ Git: agents commit and push only to their own track branch, after the human appr
 | 19 | S5 | Weather and temperature per tick | Done | SimulationManager.tick evaluates ambient weather and cargo temperature for active shipments (liveTemps + throttling via _lastTempLogAt); loadCargo gets 10s cache and invalidateCargo. Verified offset 0 (BREACH, 1 log, 1 alert/batch), offset 25 (0 refrig breaches at 4.8 C; mixed ambient batch 3 still breaches), idle trucks N/A; 165/165 pass. |
 | 20 | S6 | Simulation API and server start | Done | simService.js, sim.routes.js (GET /sim/state, Admin-only POST /sim/start, /stop, /speed), health simRunning wiring, and server.js auto-load/start added. Live probe verified all endpoints, 403/400 guards, and health matching; 165/165 pass. SESSION END |
 | 21 | S7 | Trucks and shipments API | Done | truckService.js, trucks.routes.js, shipments.routes.js, shipmentService.cancelShipment, and SimulationManager.cancelAssignment added. Verified GET/POST/PATCH /trucks (incl. 409 TRUCK_UNAVAILABLE & DUPLICATE_VALUE), GET /shipments/1, and launch+cancel returning transfers to Dispatched; 165/165 pass. |
-| 22 | S8 | One real thread per truck | Not started | |
+| 22 | S8 | One real thread per truck | Done | truckWorker.js, TruckWorkerHandle.js, and SimulationManager SIM_MODE=workers support (peer broadcasting, crash restart after 2s, killWorkerForTest, shutdown). Verified 4 distinct threads (1-4), truck 2 crash restart onto thread 5 while others continued, and full Shipment 1 completion back at Station A; 165/165 pass. |
 | 23 | S9 | Engine tests and demo script | Not started | |
 | - | CHECKPOINT | Truck engine done (feature F8). Human: run the demo script (S9), do the F8 checks, merge. | Waiting | |
 

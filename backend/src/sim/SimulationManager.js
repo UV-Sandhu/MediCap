@@ -1,5 +1,6 @@
 import env from '../config/env.js';
 import { TruckAgent, STATE, EVENT } from './TruckAgent.js';
+import { TruckWorkerHandle } from './TruckWorkerHandle.js';
 import * as transferService from '../services/transferService.js';
 
 /** Map truck agent state to database truck status string */
@@ -24,13 +25,14 @@ async function defaultReceiveTransfer(actor, transferId, options) {
 
 export class SimulationManager {
   /**
-   * @param {{ repository?: object, weather?: object, monitor?: object, clock?: object, receiveTransferFn?: Function, invalidateCargoFn?: Function }} deps
+   * @param {{ repository?: object, weather?: object, monitor?: object, clock?: object, mode?: string, receiveTransferFn?: Function, invalidateCargoFn?: Function }} deps
    */
   constructor({
     repository = null,
     weather = null,
     monitor = null,
     clock = null,
+    mode = null,
     receiveTransferFn = null,
     invalidateCargoFn = null
   } = {}) {
@@ -38,11 +40,12 @@ export class SimulationManager {
     this.weather = weather;
     this.monitor = monitor;
     this.clock = clock ?? { now: () => Date.now() };
+    this.mode = mode ?? env.SIM_MODE ?? 'agents';
     this._receiveTransfer = receiveTransferFn ?? defaultReceiveTransfer;
     this._invalidateCargo =
       invalidateCargoFn ?? ((shipmentId) => this.monitor?.invalidateCargo?.(shipmentId));
 
-    /** @type {Map<number, TruckAgent>} */
+    /** @type {Map<number, TruckAgent | TruckWorkerHandle>} */
     this.agents = new Map();
     this.running = false;
     this.speed = env.SIM_SPEED ?? 60;
@@ -55,6 +58,8 @@ export class SimulationManager {
 
     this._intervalId = null;
     this._tickRunning = false;
+    this._restartTimers = new Map();
+    this._workerTickCounter = 0;
   }
 
   /** Add a TruckAgent to the manager */
@@ -144,20 +149,35 @@ export class SimulationManager {
     };
 
     const truckDbStatus = new Map();
+    const stationsList = [...this._stationCache.values()];
+
     for (const t of trucks) {
       truckDbStatus.set(t.truckId, t.status);
-      const agent = new TruckAgent({
-        truck: {
-          truckId: t.truckId,
-          plateNumber: t.plateNumber,
-          hasRefrigeration: t.hasRefrigeration,
-          homeStation: t.homeStation,
-          position: t.position,
-          status: t.status
-        },
-        world: this.world,
-        config
-      });
+      const truckInit = {
+        truckId: t.truckId,
+        plateNumber: t.plateNumber,
+        hasRefrigeration: t.hasRefrigeration,
+        homeStation: t.homeStation,
+        position: t.position,
+        status: t.status
+      };
+
+      const agent =
+        this.mode === 'workers'
+          ? new TruckWorkerHandle({
+              truck: truckInit,
+              stations: stationsList,
+              config,
+              speed: this.speed,
+              tickMs: env.SIM_TICK_MS ?? 1000,
+              running: this.running
+            })
+          : new TruckAgent({
+              truck: truckInit,
+              world: this.world,
+              config
+            });
+
       this.addAgent(agent);
     }
 
@@ -216,6 +236,163 @@ export class SimulationManager {
         }
       }
     }
+
+    if (this.mode === 'workers') {
+      for (const handle of this.agents.values()) {
+        this._wireAndSpawnWorker(handle);
+      }
+      this._broadcastPeers();
+    }
+  }
+
+  _wireAndSpawnWorker(handle) {
+    handle.onTick(async (msg) => {
+      try {
+        await this._handleWorkerTick(handle, msg);
+      } catch (err) {
+        console.error(`[sim] Worker tick handler error for truck ${handle.truckId}:`, err.message);
+      }
+    });
+
+    handle.onUnexpectedExit(() => {
+      if (this._restartTimers.has(handle.truckId)) return;
+      const timer = setTimeout(() => {
+        this._restartTimers.delete(handle.truckId);
+        if (!this.agents.has(handle.truckId)) return;
+        console.log(`[sim] Restarting worker for truck ${handle.truckId} from last snapshot`);
+        handle.running = this.running;
+        handle.spawn();
+        this._broadcastPeers();
+      }, 2000);
+      this._restartTimers.set(handle.truckId, timer);
+    });
+
+    handle.spawn();
+  }
+
+  async _handleWorkerTick(handle, msg) {
+    if (msg.events && msg.events.length > 0) {
+      await this.applyEvents(handle, msg.events);
+    }
+
+    // Evaluate weather/temp for this loaded active truck
+    if (this.weather && this.monitor) {
+      const nowMs = this.clock.now();
+      const isLoadedActive =
+        handle.shipmentId !== null &&
+        handle.shipmentId !== undefined &&
+        (handle.state === STATE.LOADING ||
+          handle.state === STATE.DRIVING ||
+          handle.state === STATE.UNLOADING);
+
+      if (!isLoadedActive) {
+        this.liveTemps.delete(handle.truckId);
+      } else {
+        try {
+          const ambient = await this.weather.getTemperature(
+            handle.position.latitude,
+            handle.position.longitude
+          );
+          const res = await this.monitor.evaluateShipmentReading({
+            shipmentId: handle.shipmentId,
+            ambientC: ambient.temperatureC,
+            truck: { hasRefrigeration: handle.hasRefrigeration },
+            source: ambient.source,
+            lastLoggedAtMs: this._lastTempLogAt.get(handle.shipmentId) ?? null,
+            nowMs
+          });
+          if (res.logged) {
+            this._lastTempLogAt.set(handle.shipmentId, nowMs);
+          }
+          if (res.tempStatus === 'N/A') {
+            this.liveTemps.delete(handle.truckId);
+          } else {
+            this.liveTemps.set(handle.truckId, {
+              ambientTempC: ambient.temperatureC,
+              cargoTempC: res.cargoTempC,
+              tempSource: ambient.source,
+              tempStatus: res.tempStatus
+            });
+          }
+        } catch (err) {
+          console.error(`[sim] Worker temp monitor error for truck ${handle.truckId}:`, err.message);
+        }
+      }
+    }
+
+    // Broadcast shared peer state on each tick
+    this._broadcastPeers();
+
+    // Increment logical tickCount roughly once per round of workers
+    this._workerTickCounter++;
+    const agentCount = Math.max(1, this.agents.size);
+    if (this._workerTickCounter % agentCount === 0) {
+      this.tickCount++;
+      const persistEvery = env.SIM_PERSIST_EVERY ?? 5;
+      if (this.tickCount % persistEvery === 0 && this.repository?.savePositions) {
+        const positions = [];
+        for (const [truckId, agent] of this.agents) {
+          if (agent.state !== STATE.IDLE && agent.state !== STATE.MAINTENANCE) {
+            positions.push({
+              truckId,
+              latitude: agent.position.latitude,
+              longitude: agent.position.longitude
+            });
+          }
+        }
+        if (positions.length > 0) {
+          try {
+            await this.repository.savePositions(positions);
+          } catch (err) {
+            console.error('[sim] savePositions error:', err.message);
+          }
+        }
+      }
+    }
+  }
+
+  _broadcastPeers() {
+    if (this.mode !== 'workers') return;
+    const peers = [];
+    for (const agent of this.agents.values()) {
+      const snap = agent.snapshot();
+      peers.push({
+        truckId: snap.truckId,
+        state: snap.state,
+        stationId: snap.nextStopStationId
+      });
+    }
+    for (const handle of this.agents.values()) {
+      handle.updatePeers?.(peers);
+    }
+  }
+
+  /**
+   * Terminates one truck's worker thread without setting intentional exit (crash recovery test).
+   * @param {number} truckId
+   */
+  async killWorkerForTest(truckId) {
+    const handle = this.agents.get(Number(truckId));
+    if (!handle || typeof handle.forceKill !== 'function') {
+      throw new Error(`No worker handle found for truck ${truckId}`);
+    }
+    await handle.forceKill();
+  }
+
+  /**
+   * Cleanly shuts down any worker threads and restart timers.
+   */
+  async shutdown() {
+    this.stop();
+    for (const timer of this._restartTimers.values()) {
+      clearTimeout(timer);
+    }
+    this._restartTimers.clear();
+    if (this.mode === 'workers') {
+      await Promise.all(
+        [...this.agents.values()].map((h) => h.terminate?.())
+      );
+    }
   }
 
   /**
@@ -246,11 +423,17 @@ export class SimulationManager {
   }
 
   /**
-   * Start the simulation timer.
+   * Start the simulation timer (or worker loops in workers mode).
    */
   start() {
     if (this.running) return;
     this.running = true;
+    if (this.mode === 'workers') {
+      for (const handle of this.agents.values()) {
+        handle.start?.();
+      }
+      return;
+    }
     const tickMs = env.SIM_TICK_MS ?? 1000;
     this._intervalId = setInterval(() => {
       this.tick().catch((err) => console.error('[sim tick error]', err));
@@ -258,10 +441,15 @@ export class SimulationManager {
   }
 
   /**
-   * Stop the simulation timer.
+   * Stop the simulation timer (or worker loops in workers mode).
    */
   stop() {
     this.running = false;
+    if (this.mode === 'workers') {
+      for (const handle of this.agents.values()) {
+        handle.stop?.();
+      }
+    }
     if (this._intervalId !== null) {
       clearInterval(this._intervalId);
       this._intervalId = null;
@@ -279,6 +467,7 @@ export class SimulationManager {
     this.speed = n;
     for (const agent of this.agents.values()) {
       agent.setConfig({ speedKmh: env.TRUCK_SPEED_KMH ?? 60 });
+      agent.setSpeed?.(n);
     }
   }
 
