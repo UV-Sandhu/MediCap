@@ -108,7 +108,7 @@ Git: agents commit and push only to their own track branch, after the human appr
 | - | CHECKPOINT | Weather and temperature done (feature F6). Needs Track 1 BE4 and BE13 merged, or stubs (Agent Runbook, section 3). Human: do the F6 checks, merge. | Waiting | |
 | 15 | R6 | Preview endpoint | Done | previewPlan and POST /planner/preview implemented (auto truck pick, smart stops, detour/cold/capacity checks, operator scoping). Verified with Section 5 SQL helper transfers 7-9; 115/115 tests passed. |
 | 16 | R7 | Launch endpoint and shipment read model | Done | sim/registry.js, shipmentService.js, transferService.listTransfersByShipment, plannerService.launchShipment, and POST /shipments/launch added. Per-route requireRole mounted at /. All launch checks and 161/161 tests pass. |
-| 17 | R8 | Planner tests | Not started | |
+| 17 | R8 | Planner tests | Done | test/planner.integration.test.js added (Tests A-D: smart stop, detour exclusion/200% ordering, launch rules, Faisal 403 scope). 165/165 pass twice in a row with clean teardown; uses SQL helper for BE17/BE18 to avoid alert races. |
 | - | CHECKPOINT | Route planner done (feature F7). Human: do the F7 checks (use the SQL helper in Agent Runbook section 5 if transfers are not built yet), merge. | Waiting | |
 | 18 | S4 | Persistence and event handling | Not started | |
 | 19 | S5 | Weather and temperature per tick | Not started | |
