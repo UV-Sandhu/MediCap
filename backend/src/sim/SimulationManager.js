@@ -39,7 +39,8 @@ export class SimulationManager {
     this.monitor = monitor;
     this.clock = clock ?? { now: () => Date.now() };
     this._receiveTransfer = receiveTransferFn ?? defaultReceiveTransfer;
-    this._invalidateCargo = invalidateCargoFn ?? (() => {});
+    this._invalidateCargo =
+      invalidateCargoFn ?? ((shipmentId) => this.monitor?.invalidateCargo?.(shipmentId));
 
     /** @type {Map<number, TruckAgent>} */
     this.agents = new Map();
@@ -269,6 +270,56 @@ export class SimulationManager {
         }
       }
 
+      // S5: read weather and evaluate cargo temperature for active shipments
+      if (this.weather && this.monitor) {
+        const nowMs = this.clock.now();
+        for (const [truckId, agent] of this.agents) {
+          const isLoadedActive =
+            agent.shipmentId !== null &&
+            agent.shipmentId !== undefined &&
+            (agent.state === STATE.LOADING ||
+              agent.state === STATE.DRIVING ||
+              agent.state === STATE.UNLOADING);
+
+          if (!isLoadedActive) {
+            this.liveTemps.delete(truckId);
+            continue;
+          }
+
+          try {
+            const ambient = await this.weather.getTemperature(
+              agent.position.latitude,
+              agent.position.longitude
+            );
+            const res = await this.monitor.evaluateShipmentReading({
+              shipmentId: agent.shipmentId,
+              ambientC: ambient.temperatureC,
+              truck: { hasRefrigeration: agent.hasRefrigeration },
+              source: ambient.source,
+              lastLoggedAtMs: this._lastTempLogAt.get(agent.shipmentId) ?? null,
+              nowMs
+            });
+
+            if (res.logged) {
+              this._lastTempLogAt.set(agent.shipmentId, nowMs);
+            }
+
+            if (res.tempStatus === 'N/A') {
+              this.liveTemps.delete(truckId);
+            } else {
+              this.liveTemps.set(truckId, {
+                ambientTempC: ambient.temperatureC,
+                cargoTempC: res.cargoTempC,
+                tempSource: ambient.source,
+                tempStatus: res.tempStatus
+              });
+            }
+          } catch (err) {
+            console.error(`[sim] Temp monitor error for truck ${truckId}:`, err.message);
+          }
+        }
+      }
+
       this.tickCount++;
 
       // Persist positions periodically
@@ -344,6 +395,8 @@ export class SimulationManager {
 
           case EVENT.SHIPMENT_COMPLETED:
             await this.repository.markShipmentCompleted(event.shipmentId, now);
+            this._lastTempLogAt.delete(event.shipmentId);
+            this.liveTemps.delete(agent.truckId);
             if (agent.state === STATE.IDLE) {
               await this.repository.setTruck(agent.truckId, {
                 status: 'Idle',

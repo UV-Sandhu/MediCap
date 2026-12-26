@@ -23,7 +23,29 @@ export function shouldLog(lastLoggedAtMs, nowMs, intervalMs) {
   return nowMs - lastLoggedAtMs >= intervalMs;
 }
 
+const CARGO_CACHE_TTL_MS = 10_000;
+const cargoCache = new Map(); // shipmentId -> { items, cachedAtMs }
+
+/**
+ * Invalidates the cached cargo list for a shipment (or all shipments if omitted).
+ * @param {number} [shipmentId]
+ */
+export function invalidateCargo(shipmentId) {
+  if (shipmentId === undefined || shipmentId === null) {
+    cargoCache.clear();
+  } else {
+    cargoCache.delete(Number(shipmentId));
+  }
+}
+
 export async function loadCargo(shipmentId) {
+  const key = Number(shipmentId);
+  const nowMs = Date.now();
+  const cached = cargoCache.get(key);
+  if (cached && nowMs - cached.cachedAtMs < CARGO_CACHE_TTL_MS) {
+    return cached.items;
+  }
+
   const rows = await query(
     `SELECT mb.batch_id,
             mb.batch_number,
@@ -40,10 +62,10 @@ export async function loadCargo(shipmentId) {
      WHERE t.shipment_id = ?
        AND t.status IN ('Dispatched', 'In Transit')
      GROUP BY mb.batch_id, mb.batch_number, m.medicine_name, st.type_name, st.min_temp_c, st.max_temp_c`,
-    [shipmentId]
+    [key]
   );
 
-  return rows.map((r) => ({
+  const items = rows.map((r) => ({
     batchId: Number(r.batch_id),
     batchNumber: r.batch_number,
     medicineName: r.medicine_name,
@@ -52,6 +74,9 @@ export async function loadCargo(shipmentId) {
     maxTempC: Number(r.max_temp_c),
     quantity: Number(r.quantity)
   }));
+
+  cargoCache.set(key, { items, cachedAtMs: nowMs });
+  return items;
 }
 
 export async function evaluateShipmentReading({
@@ -140,5 +165,6 @@ export default {
   findBreaches,
   shouldLog,
   loadCargo,
+  invalidateCargo,
   evaluateShipmentReading
 };
