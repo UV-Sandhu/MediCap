@@ -62,6 +62,38 @@ export class SimulationManager {
     this.agents.set(agent.truckId, agent);
   }
 
+  /**
+   * Cancels a truck's active assignment and returns the agent to IDLE.
+   * @param {number} truckId
+   */
+  cancelAssignment(truckId) {
+    const id = Number(truckId);
+    const agent = this.agents.get(id);
+    if (!agent) return;
+
+    const oldShipmentId = agent.shipmentId;
+    if (oldShipmentId !== null && oldShipmentId !== undefined) {
+      this._lastTempLogAt.delete(oldShipmentId);
+    }
+    this.liveTemps.delete(id);
+
+    if (typeof agent.cancel === 'function') {
+      agent.cancel();
+      return;
+    }
+
+    agent.plan = null;
+    agent.shipmentId = null;
+    agent.leg = null;
+    agent.currentStop = null;
+    agent.remaining = 0;
+    agent.nextStopIndex = null;
+    agent.waitingForDock = false;
+    if (agent.state !== STATE.MAINTENANCE) {
+      agent.state = STATE.IDLE;
+    }
+  }
+
   /** Add a station to the manager's world cache */
   addStation(station) {
     const id = station.stationId ?? station.station_id;

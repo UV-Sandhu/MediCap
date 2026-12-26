@@ -1,8 +1,9 @@
-import { query } from '../db/pool.js';
-import { forbidden, notFound } from '../utils/errors.js';
+import { query, withTransaction } from '../db/pool.js';
+import { conflict, forbidden, notFound } from '../utils/errors.js';
 import { getShipmentSummaries } from './shipmentQueries.js';
 import { listTransfersByShipment } from './transferService.js';
 import { loadCargo } from '../weather/temperatureMonitor.js';
+import { getSimulation } from '../sim/registry.js';
 
 function toIsoOrNull(val) {
   if (val === null || val === undefined) return null;
@@ -196,7 +197,83 @@ export async function getShipmentDetail(user, id) {
   };
 }
 
+/**
+ * Cancels a Planned or Loading shipment whose truck has not yet departed.
+ * Clears transfers.shipment_id (transfers remain Dispatched), sets truck Idle,
+ * and removes the agent's plan if a simulation manager is registered.
+ *
+ * @param {object} user
+ * @param {number|string} id
+ * @returns {Promise<object>} ShipmentDetail
+ */
+export async function cancelShipment(user, id) {
+  const shipmentId = Number(id);
+  if (!Number.isInteger(shipmentId) || shipmentId <= 0) {
+    throw notFound('Shipment not found');
+  }
+
+  const truckId = await withTransaction(async (conn) => {
+    const [shipRows] = await conn.query(
+      'SELECT shipment_id, truck_id, status, started_at FROM shipments WHERE shipment_id = ? FOR UPDATE',
+      [shipmentId]
+    );
+    if (shipRows.length === 0) {
+      throw notFound(`Shipment ${shipmentId} not found`);
+    }
+
+    const shipment = shipRows[0];
+    if (
+      (shipment.status !== 'Planned' && shipment.status !== 'Loading') ||
+      shipment.started_at !== null
+    ) {
+      throw conflict(
+        'INVALID_STATUS_TRANSITION',
+        `Shipment ${shipmentId} cannot be cancelled in status '${shipment.status}'`
+      );
+    }
+
+    const [truckRows] = await conn.query(
+      'SELECT truck_id, status FROM trucks WHERE truck_id = ? FOR UPDATE',
+      [Number(shipment.truck_id)]
+    );
+    if (truckRows.length > 0 && truckRows[0].status === 'In Transit') {
+      throw conflict(
+        'INVALID_STATUS_TRANSITION',
+        `Shipment ${shipmentId} cannot be cancelled because its truck is already In Transit`
+      );
+    }
+
+    const [nonDispatched] = await conn.query(
+      `SELECT transfer_id, status FROM transfers
+       WHERE shipment_id = ? AND status NOT IN ('Dispatched', 'Cancelled', 'Approved')`,
+      [shipmentId]
+    );
+    if (nonDispatched.length > 0) {
+      throw conflict(
+        'INVALID_STATUS_TRANSITION',
+        `Shipment ${shipmentId} cannot be cancelled because transfer TR-${1000 + Number(nonDispatched[0].transfer_id)} is '${nonDispatched[0].status}'`
+      );
+    }
+
+    await conn.query("UPDATE shipments SET status = 'Cancelled' WHERE shipment_id = ?", [shipmentId]);
+    await conn.query(
+      "UPDATE transfers SET shipment_id = NULL WHERE shipment_id = ? AND status IN ('Dispatched', 'Approved')",
+      [shipmentId]
+    );
+    await conn.query("UPDATE trucks SET status = 'Idle' WHERE truck_id = ?", [
+      Number(shipment.truck_id)
+    ]);
+
+    return Number(shipment.truck_id);
+  });
+
+  getSimulation()?.cancelAssignment?.(truckId);
+
+  return getShipmentDetail(user, shipmentId);
+}
+
 export default {
   listShipments,
-  getShipmentDetail
+  getShipmentDetail,
+  cancelShipment
 };
