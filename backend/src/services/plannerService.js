@@ -1,24 +1,50 @@
-import { query } from '../db/pool.js';
+import { query, withTransaction } from '../db/pool.js';
 import { badRequest, forbidden, notFound, conflict } from '../utils/errors.js';
 import { haversineKm } from '../utils/geo.js';
 import { buildDistanceMatrix } from '../planner/graph.js';
+import { bestOrder } from '../planner/orderStops.js';
 import { selectTransfers } from '../planner/selectTransfers.js';
 import { buildSchedule } from '../planner/schedule.js';
+import { getSimulation } from '../sim/registry.js';
+import { getShipmentDetail } from './shipmentService.js';
 import env from '../config/env.js';
 
-/**
- * Previews a shipment plan for given transfer IDs without modifying database state.
- *
- * @param {object} user Authenticated user
- * @param {object} input
- * @param {number[]} input.transferIds
- * @param {number} [input.truckId]
- * @param {number} [input.maxDetourPercent=25]
- * @returns {Promise<object>} PlanPreview
- */
-export async function previewPlan(user, input = {}) {
-  const { transferIds, truckId, maxDetourPercent = 25 } = input;
+function toSqlDateTime(ms) {
+  return new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
+}
 
+function mapTruckRow(row) {
+  return {
+    truckId: Number(row.truck_id),
+    plateNumber: row.plate_number,
+    capacityUnits: Number(row.capacity_units),
+    hasRefrigeration: Boolean(row.has_refrigeration),
+    status: row.status,
+    homeStationId: Number(row.home_station_id),
+    homeStationName: row.home_station_name,
+    latitude: Number(row.current_latitude),
+    longitude: Number(row.current_longitude),
+    shipmentId: row.shipment_id ? Number(row.shipment_id) : null
+  };
+}
+
+const TRUCK_SELECT = `
+  SELECT 
+    t.truck_id,
+    t.plate_number,
+    t.capacity_units,
+    t.has_refrigeration,
+    t.status,
+    t.home_station_id,
+    s.station_name AS home_station_name,
+    t.current_latitude,
+    t.current_longitude,
+    (SELECT sh.shipment_id FROM shipments sh WHERE sh.truck_id = t.truck_id AND sh.status IN ('Planned', 'Loading', 'In Transit') LIMIT 1) AS shipment_id
+  FROM trucks t
+  JOIN stations s ON t.home_station_id = s.station_id
+`;
+
+async function loadAndValidateChosenTransfers(user, transferIds) {
   if (!Array.isArray(transferIds) || transferIds.length === 0) {
     throw badRequest('transferIds is required and must contain 1 to 20 integers');
   }
@@ -28,7 +54,6 @@ export async function previewPlan(user, input = {}) {
     throw badRequest('transferIds cannot contain more than 20 transfers');
   }
 
-  // 1. Load chosen transfers with their items, units, and cold requirement
   const chosenRows = await query(
     `SELECT 
        t.transfer_id,
@@ -96,7 +121,77 @@ export async function previewPlan(user, input = {}) {
     needsCold: Boolean(Number(r.needs_cold) > 0)
   }));
 
-  // 2. Load candidates: other Dispatched transfers with no shipment from the same source
+  return { uniqueTransferIds, originStationId, chosenTransfers };
+}
+
+async function loadActiveStationsAndMatrix() {
+  const stationRows = await query(
+    "SELECT station_id, station_name, latitude, longitude, status FROM stations WHERE status = 'Active'"
+  );
+  const stationMap = new Map();
+  const stations = stationRows.map((s) => {
+    const st = {
+      stationId: Number(s.station_id),
+      stationName: s.station_name,
+      latitude: Number(s.latitude),
+      longitude: Number(s.longitude),
+      status: s.status
+    };
+    stationMap.set(st.stationId, st);
+    return st;
+  });
+
+  const dist = buildDistanceMatrix(stations, env.ROAD_FACTOR ?? 1.3);
+  return { stationMap, dist };
+}
+
+async function findBestTruckAtOrigin(originStation, requiredUnits, needsCold) {
+  const allTruckRows = await query(TRUCK_SELECT);
+  const qualifyingTrucks = [];
+
+  for (const tr of allTruckRows) {
+    if (tr.status !== 'Idle') continue;
+    const distToOrigin = haversineKm(
+      { latitude: Number(tr.current_latitude), longitude: Number(tr.current_longitude) },
+      { latitude: originStation.latitude, longitude: originStation.longitude }
+    );
+    if (distToOrigin > 1.0) continue;
+    if (Number(tr.capacity_units) < requiredUnits) continue;
+    if (needsCold && !Boolean(tr.has_refrigeration)) continue;
+
+    qualifyingTrucks.push(tr);
+  }
+
+  if (qualifyingTrucks.length === 0) {
+    return null;
+  }
+
+  qualifyingTrucks.sort((a, b) => {
+    const capDiff = Number(a.capacity_units) - Number(b.capacity_units);
+    if (capDiff !== 0) return capDiff;
+    return Number(a.truck_id) - Number(b.truck_id);
+  });
+
+  return mapTruckRow(qualifyingTrucks[0]);
+}
+
+/**
+ * Previews a shipment plan for given transfer IDs without modifying database state.
+ *
+ * @param {object} user Authenticated user
+ * @param {object} input
+ * @param {number[]} input.transferIds
+ * @param {number} [input.truckId]
+ * @param {number} [input.maxDetourPercent=25]
+ * @returns {Promise<object>} PlanPreview
+ */
+export async function previewPlan(user, input = {}) {
+  const { transferIds, truckId, maxDetourPercent = 25 } = input;
+
+  const { uniqueTransferIds, originStationId, chosenTransfers } =
+    await loadAndValidateChosenTransfers(user, transferIds);
+
+  // Load candidates: other Dispatched transfers with no shipment from the same source
   const candidateRows = await query(
     `SELECT 
        t.transfer_id,
@@ -127,131 +222,33 @@ export async function previewPlan(user, input = {}) {
     needsCold: Boolean(Number(r.needs_cold) > 0)
   }));
 
-  // 3. Load active stations and build road distance matrix
-  const stationRows = await query(
-    "SELECT station_id, station_name, latitude, longitude, status FROM stations WHERE status = 'Active'"
-  );
-  const stationMap = new Map();
-  const stations = stationRows.map((s) => {
-    const st = {
-      stationId: Number(s.station_id),
-      stationName: s.station_name,
-      latitude: Number(s.latitude),
-      longitude: Number(s.longitude),
-      status: s.status
-    };
-    stationMap.set(st.stationId, st);
-    return st;
-  });
-
-  const dist = buildDistanceMatrix(stations, env.ROAD_FACTOR ?? 1.3);
+  const { stationMap, dist } = await loadActiveStationsAndMatrix();
   const originStation = stationMap.get(originStationId);
   if (!originStation) {
     throw notFound(`Origin station ${originStationId} not found or inactive`);
   }
   const originStationName = originStation.stationName;
 
-  // 4. Choose truck
+  // Choose truck
   const chosenUnits = chosenTransfers.reduce((sum, t) => sum + t.units, 0);
   const chosenNeedsCold = chosenTransfers.some((t) => t.needsCold);
   let truck = null;
   const warnings = [];
 
   if (truckId !== undefined && truckId !== null) {
-    const truckRows = await query(
-      `SELECT 
-         t.truck_id,
-         t.plate_number,
-         t.capacity_units,
-         t.has_refrigeration,
-         t.status,
-         t.home_station_id,
-         s.station_name AS home_station_name,
-         t.current_latitude,
-         t.current_longitude,
-         (SELECT sh.shipment_id FROM shipments sh WHERE sh.truck_id = t.truck_id AND sh.status IN ('Planned', 'Loading', 'In Transit') LIMIT 1) AS shipment_id
-       FROM trucks t
-       JOIN stations s ON t.home_station_id = s.station_id
-       WHERE t.truck_id = ?`,
-      [Number(truckId)]
-    );
-
+    const truckRows = await query(`${TRUCK_SELECT} WHERE t.truck_id = ?`, [Number(truckId)]);
     if (truckRows.length === 0) {
       throw notFound(`Truck ${truckId} not found`);
     }
-
-    const row = truckRows[0];
-    truck = {
-      truckId: Number(row.truck_id),
-      plateNumber: row.plate_number,
-      capacityUnits: Number(row.capacity_units),
-      hasRefrigeration: Boolean(row.has_refrigeration),
-      status: row.status,
-      homeStationId: Number(row.home_station_id),
-      homeStationName: row.home_station_name,
-      latitude: Number(row.current_latitude),
-      longitude: Number(row.current_longitude),
-      shipmentId: row.shipment_id ? Number(row.shipment_id) : null
-    };
+    truck = mapTruckRow(truckRows[0]);
   } else {
-    // Auto-pick: status Idle, positioned within 1 km of origin station,
-    // capacity at least chosen total units, refrigerated if any cargo needs cold;
-    // prefer smallest sufficient capacity, then lowest id.
-    const allTruckRows = await query(
-      `SELECT 
-         t.truck_id,
-         t.plate_number,
-         t.capacity_units,
-         t.has_refrigeration,
-         t.status,
-         t.home_station_id,
-         s.station_name AS home_station_name,
-         t.current_latitude,
-         t.current_longitude,
-         (SELECT sh.shipment_id FROM shipments sh WHERE sh.truck_id = t.truck_id AND sh.status IN ('Planned', 'Loading', 'In Transit') LIMIT 1) AS shipment_id
-       FROM trucks t
-       JOIN stations s ON t.home_station_id = s.station_id`
-    );
-
-    const qualifyingTrucks = [];
-    for (const tr of allTruckRows) {
-      if (tr.status !== 'Idle') continue;
-      const distToOrigin = haversineKm(
-        { latitude: Number(tr.current_latitude), longitude: Number(tr.current_longitude) },
-        { latitude: originStation.latitude, longitude: originStation.longitude }
-      );
-      if (distToOrigin > 1.0) continue;
-      if (Number(tr.capacity_units) < chosenUnits) continue;
-      if (chosenNeedsCold && !Boolean(tr.has_refrigeration)) continue;
-
-      qualifyingTrucks.push(tr);
-    }
-
-    if (qualifyingTrucks.length > 0) {
-      qualifyingTrucks.sort((a, b) => {
-        const capDiff = Number(a.capacity_units) - Number(b.capacity_units);
-        if (capDiff !== 0) return capDiff;
-        return Number(a.truck_id) - Number(b.truck_id);
-      });
-      const bestRow = qualifyingTrucks[0];
-      truck = {
-        truckId: Number(bestRow.truck_id),
-        plateNumber: bestRow.plate_number,
-        capacityUnits: Number(bestRow.capacity_units),
-        hasRefrigeration: Boolean(bestRow.has_refrigeration),
-        status: bestRow.status,
-        homeStationId: Number(bestRow.home_station_id),
-        homeStationName: bestRow.home_station_name,
-        latitude: Number(bestRow.current_latitude),
-        longitude: Number(bestRow.current_longitude),
-        shipmentId: bestRow.shipment_id ? Number(bestRow.shipment_id) : null
-      };
-    } else {
+    truck = await findBestTruckAtOrigin(originStation, chosenUnits, chosenNeedsCold);
+    if (!truck) {
       warnings.push(`No idle truck is at ${originStationName}`);
     }
   }
 
-  // 5. Run R4 (selectTransfers)
+  // Run R4 (selectTransfers)
   const truckCapacity = truck ? truck.capacityUnits : null;
   const truckHasRefrigeration = truck ? truck.hasRefrigeration : false;
 
@@ -287,7 +284,7 @@ export async function previewPlan(user, input = {}) {
     }
   }
 
-  // 6. Run R5 (buildSchedule)
+  // Run R5 (buildSchedule)
   const schedule = buildSchedule({
     originId: originStationId,
     order: selection.order,
@@ -298,7 +295,7 @@ export async function previewPlan(user, input = {}) {
     simSpeed: env.SIM_SPEED ?? 60
   });
 
-  // 7. Assemble Contract PlanPreview stops
+  // Assemble Contract PlanPreview stops
   const allIncludedTransfers = [...chosenTransfers, ...candidateTransfers].filter((t) =>
     selection.includedTransferIds.includes(t.transferId)
   );
@@ -348,6 +345,168 @@ export async function previewPlan(user, input = {}) {
   };
 }
 
+/**
+ * Launches a shipment for exactly the given transfer IDs (never auto-adding extra transfers).
+ * Creates the shipment, shipment_stops, assigns transfers, sets truck to Loading in one transaction,
+ * then notifies the simulation manager (if registered).
+ *
+ * @param {object} user Authenticated user
+ * @param {object} input
+ * @param {number[]} input.transferIds
+ * @param {number} [input.truckId]
+ * @returns {Promise<object>} ShipmentDetail
+ */
+export async function launchShipment(user, input = {}) {
+  const { transferIds, truckId } = input;
+
+  const { uniqueTransferIds, originStationId, chosenTransfers } =
+    await loadAndValidateChosenTransfers(user, transferIds);
+
+  const { stationMap, dist } = await loadActiveStationsAndMatrix();
+  const originStation = stationMap.get(originStationId);
+  if (!originStation) {
+    throw notFound(`Origin station ${originStationId} not found or inactive`);
+  }
+
+  const chosenUnits = chosenTransfers.reduce((sum, t) => sum + t.units, 0);
+  const chosenNeedsCold = chosenTransfers.some((t) => t.needsCold);
+
+  let truck = null;
+  if (truckId !== undefined && truckId !== null) {
+    const truckRows = await query(`${TRUCK_SELECT} WHERE t.truck_id = ?`, [Number(truckId)]);
+    if (truckRows.length === 0) {
+      throw notFound(`Truck ${truckId} not found`);
+    }
+    truck = mapTruckRow(truckRows[0]);
+
+    const distToOrigin = haversineKm(
+      { latitude: truck.latitude, longitude: truck.longitude },
+      { latitude: originStation.latitude, longitude: originStation.longitude }
+    );
+    if (truck.status !== 'Idle' || distToOrigin > 1.0) {
+      throw conflict(
+        'TRUCK_UNAVAILABLE',
+        `Truck ${truck.plateNumber} is not Idle at ${originStation.stationName}`
+      );
+    }
+    if (chosenNeedsCold && !truck.hasRefrigeration) {
+      throw conflict(
+        'REFRIGERATION_REQUIRED',
+        `Cargo requires refrigeration but truck ${truck.plateNumber} is not refrigerated`
+      );
+    }
+    if (chosenUnits > truck.capacityUnits) {
+      throw conflict(
+        'CAPACITY_EXCEEDED',
+        `Cargo units (${chosenUnits}) exceed truck ${truck.plateNumber} capacity (${truck.capacityUnits})`
+      );
+    }
+  } else {
+    truck = await findBestTruckAtOrigin(originStation, chosenUnits, chosenNeedsCold);
+    if (!truck) {
+      throw conflict(
+        'TRUCK_UNAVAILABLE',
+        `No qualifying idle truck is available at ${originStation.stationName}`
+      );
+    }
+  }
+
+  // Recompute optimal order and schedule strictly for the chosen transfers (no smart-stop additions)
+  const destinationIds = [...new Set(chosenTransfers.map((t) => t.destinationStationId))];
+  const route = bestOrder(originStationId, destinationIds, dist);
+
+  const startMs = Date.now();
+  const dwellMin = env.STOP_DWELL_MIN ?? 15;
+  const simSpeed = env.SIM_SPEED ?? 60;
+  const schedule = buildSchedule({
+    originId: originStationId,
+    order: route.order,
+    dist,
+    speedKmh: env.TRUCK_SPEED_KMH ?? 60,
+    dwellMin,
+    startMs,
+    simSpeed
+  });
+
+  const nowSql = toSqlDateTime(startMs);
+  const plannedDepartureMs = startMs + Math.round(((dwellMin * 60) / simSpeed) * 1000);
+  const plannedDepartureSql = toSqlDateTime(plannedDepartureMs);
+
+  const shipmentId = await withTransaction(async (conn) => {
+    const [lockedTrucks] = await conn.query(
+      'SELECT truck_id, status, plate_number FROM trucks WHERE truck_id = ? FOR UPDATE',
+      [truck.truckId]
+    );
+    if (lockedTrucks.length === 0 || lockedTrucks[0].status !== 'Idle') {
+      throw conflict(
+        'TRUCK_UNAVAILABLE',
+        `Truck ${truck.plateNumber} is no longer Idle`
+      );
+    }
+
+    const [lockedTransfers] = await conn.query(
+      'SELECT transfer_id, status, shipment_id FROM transfers WHERE transfer_id IN (?) FOR UPDATE',
+      [uniqueTransferIds]
+    );
+    if (lockedTransfers.length !== uniqueTransferIds.length) {
+      throw notFound('One or more transfers were not found');
+    }
+    for (const tr of lockedTransfers) {
+      const code = `TR-${1000 + Number(tr.transfer_id)}`;
+      if (tr.status !== 'Dispatched' || tr.shipment_id !== null) {
+        throw conflict(
+          'INVALID_STATUS_TRANSITION',
+          `Transfer ${code} is no longer available for dispatch (status: '${tr.status}', shipment_id: ${tr.shipment_id})`
+        );
+      }
+    }
+
+    const [shipRes] = await conn.query(
+      `INSERT INTO shipments (truck_id, status, planned_departure, created_by)
+       VALUES (?, 'Loading', ?, ?)`,
+      [truck.truckId, plannedDepartureSql, user.userId]
+    );
+    const newShipmentId = shipRes.insertId;
+
+    for (let i = 0; i < schedule.stops.length; i++) {
+      const stop = schedule.stops[i];
+      const isOrigin = i === 0;
+      const stopStatus = isOrigin ? 'Arrived' : 'Pending';
+      const actualArrival = isOrigin ? nowSql : null;
+      const plannedArrival = toSqlDateTime(stop.plannedArrivalMs);
+
+      await conn.query(
+        `INSERT INTO shipment_stops
+           (shipment_id, stop_sequence, station_id, planned_arrival, actual_arrival, stop_status)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [newShipmentId, stop.sequence, stop.stationId, plannedArrival, actualArrival, stopStatus]
+      );
+    }
+
+    await conn.query(
+      'UPDATE transfers SET shipment_id = ? WHERE transfer_id IN (?)',
+      [newShipmentId, uniqueTransferIds]
+    );
+
+    await conn.query(
+      "UPDATE trucks SET status = 'Loading' WHERE truck_id = ?",
+      [truck.truckId]
+    );
+
+    return newShipmentId;
+  });
+
+  // Notify simulation manager after commit (no-op if not registered yet)
+  try {
+    await getSimulation()?.assignShipment?.(shipmentId);
+  } catch (err) {
+    console.error(`[planner] assignShipment(${shipmentId}) failed:`, err.message);
+  }
+
+  return getShipmentDetail(user, shipmentId);
+}
+
 export default {
-  previewPlan
+  previewPlan,
+  launchShipment
 };

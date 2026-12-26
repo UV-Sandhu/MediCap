@@ -30,6 +30,6 @@ router.use('/dashboard', dashboardRoutes);
 router.use('/transfers', transferRoutes);
 router.use('/weather', weatherRoutes);
 router.use('/temperature', temperatureRoutes);
-router.use('/planner', plannerRoutes);
+router.use('/', plannerRoutes);
 
 export default router;

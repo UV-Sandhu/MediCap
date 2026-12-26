@@ -317,10 +317,22 @@ export async function createTransfer(user, { sourceStationId, destinationStation
   return getTransferDetail(user, transferResult.transferId);
 }
 
+export async function listTransfersByShipment(user, shipmentId) {
+  const viewerStationId = user && user.role === 'Operator' ? user.stationId : null;
+  const rows = await query(
+    `${TRANSFER_SUMMARY_SELECT}
+     WHERE t.shipment_id = ?
+     ORDER BY t.transfer_id ASC`,
+    [Number(shipmentId)]
+  );
+  return rows.map((row) => mapSummary(row, viewerStationId));
+}
+
 export default {
   mapSummary,
   usableAtStation,
   listTransfers,
+  listTransfersByShipment,
   getTransferDetail,
   createTransfer
 };
