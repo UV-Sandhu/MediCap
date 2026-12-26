@@ -1,6 +1,6 @@
 import env from '../config/env.js';
-import { STATE } from './TruckAgent.js';
-import { remainingKm as legRemainingKm } from './movement.js';
+import { TruckAgent, STATE, EVENT } from './TruckAgent.js';
+import * as transferService from '../services/transferService.js';
 
 /** Map truck agent state to database truck status string */
 const STATE_TO_STATUS = {
@@ -14,22 +14,40 @@ const STATE_TO_STATUS = {
 
 const VALID_SPEEDS = new Set([1, 10, 60, 300]);
 
+// STUB fallback when Track 1 BE19 (receiveTransfer) is not merged yet
+async function defaultReceiveTransfer(actor, transferId, options) {
+  if (typeof transferService.receiveTransfer === 'function') {
+    return transferService.receiveTransfer(actor, transferId, options);
+  }
+  throw new Error('Not implemented: receiveTransfer (BE19)');
+}
+
 export class SimulationManager {
   /**
-   * @param {{ repository?: object, weather?: object, monitor?: object, clock?: object }} deps
+   * @param {{ repository?: object, weather?: object, monitor?: object, clock?: object, receiveTransferFn?: Function, invalidateCargoFn?: Function }} deps
    */
-  constructor({ repository = null, weather = null, monitor = null, clock = null } = {}) {
+  constructor({
+    repository = null,
+    weather = null,
+    monitor = null,
+    clock = null,
+    receiveTransferFn = null,
+    invalidateCargoFn = null
+  } = {}) {
     this.repository = repository;
     this.weather = weather;
     this.monitor = monitor;
     this.clock = clock ?? { now: () => Date.now() };
+    this._receiveTransfer = receiveTransferFn ?? defaultReceiveTransfer;
+    this._invalidateCargo = invalidateCargoFn ?? (() => {});
 
-    /** @type {Map<number, import('./TruckAgent.js').TruckAgent>} */
+    /** @type {Map<number, TruckAgent>} */
     this.agents = new Map();
     this.running = false;
     this.speed = env.SIM_SPEED ?? 60;
     this.tickCount = 0;
     this.liveTemps = new Map();
+    this._lastTempLogAt = new Map();
 
     /** @type {Map<number, object>} Station cache: stationId -> station */
     this._stationCache = new Map();
@@ -67,13 +85,143 @@ export class SimulationManager {
   }
 
   /**
+   * Rebuilds agents and restores active shipments from the database after restart.
+   */
+  async loadFromDb() {
+    if (!this.repository) {
+      throw new Error('SimulationManager.loadFromDb() requires a repository');
+    }
+
+    const [stations, trucks, activeShipments] = await Promise.all([
+      this.repository.loadStations(),
+      this.repository.loadTrucks(),
+      this.repository.loadActiveShipments()
+    ]);
+
+    this._stationCache.clear();
+    for (const st of stations) {
+      this.addStation(st);
+    }
+
+    this.agents.clear();
+    const config = {
+      speedKmh: env.TRUCK_SPEED_KMH ?? 60,
+      dwellSimSeconds: (env.STOP_DWELL_MIN ?? 15) * 60,
+      roadFactor: env.ROAD_FACTOR ?? 1.3
+    };
+
+    const truckDbStatus = new Map();
+    for (const t of trucks) {
+      truckDbStatus.set(t.truckId, t.status);
+      const agent = new TruckAgent({
+        truck: {
+          truckId: t.truckId,
+          plateNumber: t.plateNumber,
+          hasRefrigeration: t.hasRefrigeration,
+          homeStation: t.homeStation,
+          position: t.position,
+          status: t.status
+        },
+        world: this.world,
+        config
+      });
+      this.addAgent(agent);
+    }
+
+    const trucksWithActiveShipment = new Set();
+
+    for (const sh of activeShipments) {
+      const agent = this.agents.get(sh.truckId);
+      if (!agent) continue;
+
+      trucksWithActiveShipment.add(sh.truckId);
+
+      if (sh.status === 'Loading') {
+        if (agent.state === STATE.IDLE) {
+          agent.assign(sh);
+        }
+      } else if (sh.status === 'In Transit') {
+        const arrivedIdx = sh.stops.findIndex((s) => s.status === 'Arrived');
+        if (arrivedIdx >= 0) {
+          agent.restore({
+            state: STATE.UNLOADING,
+            plan: sh,
+            position: agent.position,
+            nextStopIndex: arrivedIdx
+          });
+        } else {
+          const pendingIdx = sh.stops.findIndex((s) => s.status === 'Pending');
+          if (pendingIdx >= 0) {
+            agent.restore({
+              state: STATE.DRIVING,
+              plan: sh,
+              position: agent.position,
+              nextStopIndex: pendingIdx
+            });
+          } else {
+            // All stops already completed; return home
+            agent.restore({
+              state: STATE.RETURNING,
+              plan: null,
+              position: agent.position
+            });
+          }
+        }
+      }
+    }
+
+    // Trucks marked In Transit in DB with no active shipment should return home
+    for (const [truckId, dbStatus] of truckDbStatus.entries()) {
+      if (dbStatus === 'In Transit' && !trucksWithActiveShipment.has(truckId)) {
+        const agent = this.agents.get(truckId);
+        if (agent && agent.state !== STATE.MAINTENANCE) {
+          agent.restore({
+            state: STATE.RETURNING,
+            plan: null,
+            position: agent.position
+          });
+        }
+      }
+    }
+  }
+
+  /**
+   * Loads a shipment's plan from the repository and assigns it to its truck agent.
+   * Throws a clear error if the truck is missing or not IDLE.
+   * @param {number} shipmentId
+   */
+  async assignShipment(shipmentId) {
+    if (!this.repository) {
+      throw new Error('SimulationManager.assignShipment() requires a repository');
+    }
+
+    const plan = await this.repository.loadPlan(shipmentId);
+    if (!plan) {
+      throw new Error(`Shipment ${shipmentId} not found`);
+    }
+
+    const agent = this.agents.get(plan.truckId);
+    if (!agent) {
+      throw new Error(`Truck agent ${plan.truckId} not found for shipment ${shipmentId}`);
+    }
+
+    if (agent.state !== STATE.IDLE) {
+      throw new Error(`Truck ${plan.truckId} is not IDLE (current state: ${agent.state})`);
+    }
+
+    return agent.assign(plan);
+  }
+
+  /**
    * Start the simulation timer.
    */
   start() {
     if (this.running) return;
     this.running = true;
     const tickMs = env.SIM_TICK_MS ?? 1000;
-    this._intervalId = setInterval(() => { this.tick().catch(err => console.error('[sim tick error]', err)); }, tickMs);
+    this._intervalId = setInterval(() => {
+      this.tick().catch((err) => console.error('[sim tick error]', err));
+    }, tickMs);
   }
 
   /**
@@ -129,13 +277,19 @@ export class SimulationManager {
         const positions = [];
         for (const [truckId, agent] of this.agents) {
           if (agent.state !== STATE.IDLE && agent.state !== STATE.MAINTENANCE) {
-            positions.push({ truckId, latitude: agent.position.latitude, longitude: agent.position.longitude });
+            positions.push({
+              truckId,
+              latitude: agent.position.latitude,
+              longitude: agent.position.longitude
+            });
           }
         }
         if (positions.length > 0) {
-          this.repository.savePositions(positions).catch(err =>
-            console.error('[sim] savePositions error:', err.message)
-          );
+          try {
+            await this.repository.savePositions(positions);
+          } catch (err) {
+            console.error('[sim] savePositions error:', err.message);
+          }
         }
       }
     } finally {
@@ -144,15 +298,77 @@ export class SimulationManager {
   }
 
   /**
-   * Apply events emitted by a truck agent. Stub for S3; full implementation in S4.
-   * @param {object} agent
-   * @param {Array} events
+   * Maps agent events to idempotent database updates.
+   * Database errors are caught and logged per truck; the agent keeps its state.
+   * @param {TruckAgent} agent
+   * @param {Array<object>} events
    */
   async applyEvents(agent, events) {
-    // S4 will implement full DB persistence; stub logs for now
+    if (!events || events.length === 0 || !this.repository) return;
+
+    const now = new Date(this.clock.now());
+
     for (const event of events) {
-      if (this.repository) {
-        // Will be replaced in S4
+      try {
+        switch (event.type) {
+          case EVENT.LOADING_STARTED:
+            // Launch already set shipment and truck status to Loading
+            break;
+
+          case EVENT.DEPARTED:
+            await this.repository.markDeparted(event.shipmentId, event.stopId, now);
+            this._invalidateCargo(event.shipmentId);
+            break;
+
+          case EVENT.ARRIVED:
+            await this.repository.markArrived(event.stopId, now);
+            break;
+
+          case EVENT.UNLOADED: {
+            await this.repository.markUnloaded(event.stopId, now);
+            if (env.AUTO_CONFIRM_RECEIPT && this.repository.getInTransitTransfersForStop) {
+              const transferIds = await this.repository.getInTransitTransfersForStop(
+                event.shipmentId,
+                event.stationId
+              );
+              if (transferIds.length > 0) {
+                const actor = await this.repository.getSystemActor(event.stationId);
+                for (const transferId of transferIds) {
+                  await this._receiveTransfer(actor, transferId, { skipArrivalCheck: true });
+                }
+              }
+            }
+            this._invalidateCargo(event.shipmentId);
+            break;
+          }
+
+          case EVENT.SHIPMENT_COMPLETED:
+            await this.repository.markShipmentCompleted(event.shipmentId, now);
+            if (agent.state === STATE.IDLE) {
+              await this.repository.setTruck(agent.truckId, {
+                status: 'Idle',
+                latitude: agent.homeStation.latitude,
+                longitude: agent.homeStation.longitude
+              });
+            } else {
+              await this.repository.setTruck(agent.truckId, { status: 'In Transit' });
+            }
+            break;
+
+          case EVENT.RETURNED_HOME:
+            await this.repository.setTruck(agent.truckId, {
+              status: 'Idle',
+              latitude: agent.homeStation.latitude,
+              longitude: agent.homeStation.longitude
+            });
+            this.liveTemps.delete(agent.truckId);
+            break;
+
+          default:
+            break;
+        }
+      } catch (err) {
+        console.error(`[sim] applyEvents(${event.type}) error for truck ${agent.truckId}:`, err.message);
       }
     }
   }
@@ -169,24 +385,30 @@ export class SimulationManager {
       const moving = snap.state === STATE.DRIVING || snap.state === STATE.RETURNING;
       let etaSeconds = null;
       if (moving && snap.remainingKm != null && snap.speedKmh > 0) {
-        etaSeconds = Math.round(snap.remainingKm / snap.speedKmh * 3600 / this.speed);
+        etaSeconds = Math.round((snap.remainingKm / snap.speedKmh) * 3600 / this.speed);
       }
+
+      const nextStopStation =
+        snap.nextStopStationId !== null ? this._stationCache.get(snap.nextStopStationId) : null;
 
       trucks.push({
         truckId: snap.truckId,
         plateNumber: snap.plateNumber,
         status: STATE_TO_STATUS[snap.state] ?? snap.state,
+        state: snap.state,
         latitude: snap.latitude,
         longitude: snap.longitude,
         shipmentId: snap.shipmentId,
         nextStopStationId: snap.nextStopStationId,
+        nextStopStationName: nextStopStation?.stationName ?? null,
         remainingKm: snap.remainingKm,
         etaSeconds,
         speedKmh: snap.speedKmh,
         ambientTempC: liveTemp?.ambientTempC ?? null,
         cargoTempC: liveTemp?.cargoTempC ?? null,
         tempSource: liveTemp?.tempSource ?? null,
-        tempStatus: liveTemp?.tempStatus ?? 'N/A'
+        tempStatus: liveTemp?.tempStatus ?? 'N/A',
+        updatedAt: new Date(this.clock.now()).toISOString()
       });
     }
 

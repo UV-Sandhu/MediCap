@@ -263,8 +263,7 @@ export class TruckAgent {
       this.currentStop = nextStop;
       this.leg = startLeg(position, nextStop, this.config.roadFactor);
     } else if (state === STATE.UNLOADING && plan) {
-      const currentStopIdx = Math.max(0, this.nextStopIndex - 1);
-      this.currentStop = plan.stops[currentStopIdx];
+      this.currentStop = plan.stops[this.nextStopIndex];
       this.remaining = this.config.dwellSimSeconds;
       this.waitingForDock = false;
     } else if (state === STATE.LOADING && plan) {

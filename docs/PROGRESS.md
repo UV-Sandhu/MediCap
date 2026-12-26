@@ -110,7 +110,7 @@ Git: agents commit and push only to their own track branch, after the human appr
 | 16 | R7 | Launch endpoint and shipment read model | Done | sim/registry.js, shipmentService.js, transferService.listTransfersByShipment, plannerService.launchShipment, and POST /shipments/launch added. Per-route requireRole mounted at /. All launch checks and 161/161 tests pass. |
 | 17 | R8 | Planner tests | Done | test/planner.integration.test.js added (Tests A-D: smart stop, detour exclusion/200% ordering, launch rules, Faisal 403 scope). 165/165 pass twice in a row with clean teardown; uses SQL helper for BE17/BE18 to avoid alert races. |
 | - | CHECKPOINT | Route planner done (feature F7). Human: do the F7 checks (use the SQL helper in Agent Runbook section 5 if transfers are not built yet), merge. | Waiting | |
-| 18 | S4 | Persistence and event handling | Not started | |
+| 18 | S4 | Persistence and event handling | Done | simRepository.js added (idempotent guarded updates, single-query savePositions, getSystemActor). SimulationManager updated with loadFromDb, assignShipment, full applyEvents, and awaited savePositions; fixed UNLOADING restore bug in TruckAgent.js. BE19 receiveTransfer stubbed for AUTO_CONFIRM_RECEIPT=true. Full A->B->C->home + mid-trip restart verified; 165/165 pass. |
 | 19 | S5 | Weather and temperature per tick | Not started | |
 | 20 | S6 | Simulation API and server start | Not started | |
 | 21 | S7 | Trucks and shipments API | Not started | |
