@@ -112,7 +112,7 @@ Git: agents commit and push only to their own track branch, after the human appr
 | - | CHECKPOINT | Route planner done (feature F7). Human: do the F7 checks (use the SQL helper in Agent Runbook section 5 if transfers are not built yet), merge. | Waiting | |
 | 18 | S4 | Persistence and event handling | Done | simRepository.js added (idempotent guarded updates, single-query savePositions, getSystemActor). SimulationManager updated with loadFromDb, assignShipment, full applyEvents, and awaited savePositions; fixed UNLOADING restore bug in TruckAgent.js. BE19 receiveTransfer stubbed for AUTO_CONFIRM_RECEIPT=true. Full A->B->C->home + mid-trip restart verified; 165/165 pass. |
 | 19 | S5 | Weather and temperature per tick | Done | SimulationManager.tick evaluates ambient weather and cargo temperature for active shipments (liveTemps + throttling via _lastTempLogAt); loadCargo gets 10s cache and invalidateCargo. Verified offset 0 (BREACH, 1 log, 1 alert/batch), offset 25 (0 refrig breaches at 4.8 C; mixed ambient batch 3 still breaches), idle trucks N/A; 165/165 pass. |
-| 20 | S6 | Simulation API and server start | Not started | |
+| 20 | S6 | Simulation API and server start | Done | simService.js, sim.routes.js (GET /sim/state, Admin-only POST /sim/start, /stop, /speed), health simRunning wiring, and server.js auto-load/start added. Live probe verified all endpoints, 403/400 guards, and health matching; 165/165 pass. SESSION END |
 | 21 | S7 | Trucks and shipments API | Not started | |
 | 22 | S8 | One real thread per truck | Not started | |
 | 23 | S9 | Engine tests and demo script | Not started | |

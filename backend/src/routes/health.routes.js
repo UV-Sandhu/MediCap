@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { query } from '../db/pool.js';
+import { getSimulation } from '../sim/registry.js';
 
 const router = Router();
 
@@ -16,7 +17,7 @@ const healthHandler = async (req, res) => {
       status: 'ok',
       db: dbStatus,
       time: new Date().toISOString(),
-      simRunning: false
+      simRunning: getSimulation()?.running ?? false
     }
   });
 };

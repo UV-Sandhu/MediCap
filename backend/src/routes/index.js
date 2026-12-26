@@ -11,6 +11,7 @@ import transferRoutes from './transfers.routes.js';
 import weatherRoutes from './weather.routes.js';
 import temperatureRoutes from './temperature.routes.js';
 import plannerRoutes from './planner.routes.js';
+import simRoutes from './sim.routes.js';
 import { requireAuth } from '../middleware/auth.js';
 
 const router = Router();
@@ -30,6 +31,7 @@ router.use('/dashboard', dashboardRoutes);
 router.use('/transfers', transferRoutes);
 router.use('/weather', weatherRoutes);
 router.use('/temperature', temperatureRoutes);
+router.use('/sim', simRoutes);
 router.use('/', plannerRoutes);
 
 export default router;
